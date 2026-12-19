@@ -1,0 +1,88 @@
+name: npm publish
+# Publishes the npm packages @initia-group/cea-conformance, @initia-group/cea-relying-party and
+# @initia-group/cea-mcp of this release mirror. The release workflow of the private CEA repository
+# pushes one snapshot commit and its tag v<version> after the product owner approved the release
+# there; that tag starts this workflow. Only tags v* trigger it, and the environment npm-publish
+# accepts deployments from tags v* only.
+#
+# build installs, checks that the tag names the release version, builds, type-checks, tests and packs
+# the packages without any credential. publish holds the credentials (id-token: write for trusted
+# publishing and provenance, the environment secret NPM_TOKEN as fallback) and therefore installs no
+# dependencies of this repository: the only code it installs is the pinned npm CLI from the registry,
+# with --ignore-scripts, because trusted publishing needs a newer npm than Node.js ships. It publishes
+# the tested tarballs with scripts/npm-packages.mjs, which imports only Node.js built-ins, always with
+# provenance and without lifecycle scripts. Versions already on npm are skipped, so rerunning the
+# workflow completes a partial release.
+on:
+  push:
+    tags:
+      - 'v*'
+permissions: {}
+# One release at a time; a running publication is never cancelled.
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+jobs:
+  build:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    # The conformance suite alone waits for token expiry for about 15 minutes.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22.22.0
+          cache: npm
+      - name: Require the tag to name the version of every package
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node scripts/npm-packages.mjs tag "$TAG"
+      - run: npm ci
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm test
+      - name: Pack the tested packages without running their scripts again
+        run: node scripts/npm-packages.mjs pack "$RUNNER_TEMP/npm-packages"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: npm-packages
+          path: ${{ runner.temp }}/npm-packages
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: [build]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Deployments from tags v* only; secret NPM_TOKEN until trusted publishing is configured.
+    environment: npm-publish
+    # id-token: trusted publishing (OIDC) and provenance.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22.22.0
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later; Node.js 22.22.0 ships npm 10.
+      - name: Install an npm CLI with trusted publishing
+        run: npm install --global --ignore-scripts npm@11.21.3
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: npm-packages
+          path: ${{ runner.temp }}/npm-packages
+      - name: Publish the missing versions in dependency order with provenance
+        env:
+          # npm uses trusted publishing (OIDC) when it is configured for the package and this token
+          # otherwise. Delete the secret once every package uses trusted publishing.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: node scripts/npm-packages.mjs publish "$RUNNER_TEMP/npm-packages"

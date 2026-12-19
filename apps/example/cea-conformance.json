@@ -1,0 +1,18 @@
+{
+  "clientType": "confidential",
+  "startCommand": "CEA_EXAMPLE_SIGN_IN_LIFETIME_SECONDS=10 node --conditions=cea-source --import tsx src/server/main.ts",
+  "baseUrl": "http://localhost:4100",
+  "paths": {
+    "readiness": "/_example/ready",
+    "signIn": "/auth/login",
+    "callback": "/auth/callback",
+    "protectedResource": "/api/identity",
+    "backChannelLogout": "/auth/backchannel-logout"
+  },
+  "environment": {
+    "issuer": "CEA_EXAMPLE_ISSUER",
+    "clientId": "CEA_EXAMPLE_CLIENT_ID",
+    "clientSecret": "CEA_EXAMPLE_CLIENT_SECRET"
+  },
+  "signInLifetimeSeconds": 10
+}

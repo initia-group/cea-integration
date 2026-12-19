@@ -1,0 +1,56 @@
+{
+  "name": "@initia-group/cea-relying-party",
+  "version": "0.1.0",
+  "description": "CEA-specific relying-party logic for TypeScript backends: token validation, version-guarded back-channel logout and single-flight refresh with rotation.",
+  "keywords": [
+    "cea",
+    "oidc",
+    "openid-connect",
+    "relying-party",
+    "back-channel-logout",
+    "refresh-token"
+  ],
+  "license": "MIT",
+  "homepage": "https://cea.initia.group",
+  "type": "module",
+  "exports": {
+    ".": {
+      "cea-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "os": [
+    "darwin",
+    "linux"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/initia-group/cea-integration.git",
+    "directory": "packages/relying-party"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "prepack": "npm run build",
+    "test": "node ../../scripts/run-with-free-port.mjs vitest -- vitest run"
+  },
+  "dependencies": {
+    "jose": "^6.2.18",
+    "openid-client": "^6.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "vitest": "^5.1.0"
+  }
+}

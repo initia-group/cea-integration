@@ -1,0 +1,55 @@
+{
+  "name": "@initia-group/cea-mcp",
+  "version": "0.1.0",
+  "description": "Local MCP server that registers an application with CEA and guides its OIDC integration.",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "cea",
+    "oidc",
+    "claude-code",
+    "integration"
+  ],
+  "license": "MIT",
+  "homepage": "https://cea.initia.group",
+  "type": "module",
+  "bin": {
+    "cea-mcp": "dist/main.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "os": [
+    "darwin",
+    "linux"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/initia-group/cea-integration.git",
+    "directory": "apps/mcp"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "prepack": "npm run build",
+    "test": "node ../../scripts/run-with-free-port.mjs vitest -- vitest run"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.5.0",
+    "@types/node": "^26.6.6",
+    "tsx": "^4.23.15",
+    "vitest": "^5.1.0"
+  },
+  "dependencies": {
+    "@initia-group/cea-conformance": "0.1.0",
+    "@modelcontextprotocol/server": "2.5.0",
+    "zod": "4.6.7"
+  }
+}

@@ -1,0 +1,59 @@
+name: Report a problem or ask a question
+description: A bug, an unclear behavior or a question about the packages, the reference application or the integration contract.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting. Please do not report security vulnerabilities here; use the private
+        vulnerability reporting described in SECURITY.md instead. Do not paste client secrets, tokens
+        or other credentials.
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      description: Which part is affected?
+      options:
+        - "@initia-group/cea-mcp (MCP server)"
+        - "@initia-group/cea-conformance (conformance test)"
+        - "@initia-group/cea-relying-party (relying-party library)"
+        - "Reference application (apps/example)"
+        - "Integration contract (docs/integration-contract.md)"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The package version (for example from `npm ls`) or the release tag you looked at.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed behavior
+      description: What happened? Include error messages or the conformance report, without credentials.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen, and why (for example the obligation of the integration contract)?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Optional. The commands, configuration or code that show the problem.
+    validations:
+      required: false
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Optional. Operating system, Node.js version, MCP client, CEA installation.
+      placeholder: macOS 26, Node.js 22.22.0, Claude Code, https://cea.initia.group
+    validations:
+      required: false

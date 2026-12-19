@@ -1,0 +1,19 @@
+{
+  "name": "cea-integration",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/conformance",
+    "packages/relying-party",
+    "apps/mcp",
+    "apps/example"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm test --workspaces --if-present",
+    "typecheck": "tsc --noEmit && npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}

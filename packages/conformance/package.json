@@ -1,0 +1,57 @@
+{
+  "name": "@initia-group/cea-conformance",
+  "version": "0.1.0",
+  "description": "Conformance test for applications integrated with CEA: starts the application against a built-in test issuer and checks the obligations of the CEA integration contract.",
+  "keywords": [
+    "cea",
+    "oidc",
+    "conformance",
+    "openid-connect",
+    "back-channel-logout",
+    "testing"
+  ],
+  "license": "MIT",
+  "homepage": "https://cea.initia.group",
+  "type": "module",
+  "exports": {
+    ".": {
+      "cea-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "cea-conformance": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "os": [
+    "darwin",
+    "linux"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/initia-group/cea-integration.git",
+    "directory": "packages/conformance"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "prepack": "npm run build",
+    "test": "node ../../scripts/run-with-free-port.mjs vitest -- vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "jose": "^6.2.18",
+    "tsx": "^4.23.15",
+    "vitest": "^5.1.0"
+  }
+}
