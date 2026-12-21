@@ -161,7 +161,7 @@ describe('the conformance test', () => {
 
     expect(report.error).toBeUndefined();
     expect(report).toMatchObject({
-      tool: { name: '@initia-group/cea-conformance', version: '0.1.0' },
+      tool: { name: '@initia-group/cea-conformance', version: '0.1.1' },
       contractVersion: '0.1.0',
       clientType: 'confidential',
       verdict: 'passed',

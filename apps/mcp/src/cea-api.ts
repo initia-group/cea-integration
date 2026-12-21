@@ -101,7 +101,7 @@ export function createCeaApi(session: Pick<OwnerSession, 'access' | 'forget'>) {
     let access = await session.access();
     let body = await post(access.apiUrl, access.accessToken, query, variables, options.unknownOutcome);
     if (body === 'tokenRejected') {
-      access = await session.access(true);
+      access = await session.access(access.accessToken);
       body = await post(access.apiUrl, access.accessToken, query, variables, options.unknownOutcome);
     }
     if (body === 'tokenRejected') {

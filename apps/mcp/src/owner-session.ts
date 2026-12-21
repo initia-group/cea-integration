@@ -108,7 +108,7 @@ export function createOwnerSession(options: {
   readonly log: (message: string) => void;
 }) {
   const { ceaBaseUrl, store } = options;
-  let refreshing: Promise<Credential> | undefined;
+  let refreshing: Promise<unknown> = Promise.resolve();
 
   async function endIdentityProviderSession(credential: Pick<Credential, 'clientId' | 'refreshToken' | 'endSessionEndpoint'>): Promise<boolean> {
     if (credential.endSessionEndpoint === undefined) return false;
@@ -192,13 +192,14 @@ export function createOwnerSession(options: {
   /**
    * Refreshes under the credential file's lock, so that server processes of
    * the same user never present one refresh token twice: a process that finds
-   * the token rotated by another one uses the stored result.
+   * the token rotated by another one uses the stored result, unless it holds
+   * the access token CEA just rejected.
    */
-  function refresh(stale: Credential): Promise<Credential> {
+  function refresh(stale: Credential, rejectedAccessToken: string | undefined): Promise<Credential> {
     return store.exclusively(async () => {
       const current = await store.read(ceaBaseUrl);
       if (current === undefined) throw signInRequired();
-      if (current.refreshToken !== stale.refreshToken) return current;
+      if (current.refreshToken !== stale.refreshToken && current.accessToken !== rejectedAccessToken) return current;
       const tokens = await tokenRequest(current.tokenEndpoint, {
         grant_type: 'refresh_token', client_id: current.clientId, refresh_token: current.refreshToken,
       });
@@ -212,9 +213,15 @@ export function createOwnerSession(options: {
     });
   }
 
-  function serializedRefresh(stale: Credential): Promise<Credential> {
-    refreshing ??= refresh(stale).finally(() => { refreshing = undefined; });
-    return refreshing;
+  /**
+   * Queues the refresh behind the refreshes this process already runs instead
+   * of joining one of them: a running refresh may return the very credential
+   * whose access token CEA has rejected in the meantime.
+   */
+  function serializedRefresh(stale: Credential, rejectedAccessToken: string | undefined): Promise<Credential> {
+    const queued = refreshing.catch(() => undefined).then(() => refresh(stale, rejectedAccessToken));
+    refreshing = queued;
+    return queued;
   }
 
   return {
@@ -223,11 +230,16 @@ export function createOwnerSession(options: {
     async storedAccount(): Promise<Account | undefined> {
       return (await store.read(ceaBaseUrl))?.account;
     },
-    /** A valid access token and the API URL; refreshes when needed. `force` refreshes a token CEA rejected. */
-    async access(force = false): Promise<{ accessToken: string; apiUrl: string }> {
+    /**
+     * A valid access token and the API URL; refreshes when needed.
+     * `rejectedAccessToken` is a token CEA rejected: the answer never carries it again.
+     */
+    async access(rejectedAccessToken?: string): Promise<{ accessToken: string; apiUrl: string }> {
       let credential = await store.read(ceaBaseUrl);
       if (credential === undefined) throw signInRequired();
-      if (force || credential.accessTokenExpiresAt - expiryMargin <= Date.now()) credential = await serializedRefresh(credential);
+      if (credential.accessToken === rejectedAccessToken || credential.accessTokenExpiresAt - expiryMargin <= Date.now()) {
+        credential = await serializedRefresh(credential, rejectedAccessToken);
+      }
       return { accessToken: credential.accessToken, apiUrl: credential.apiUrl };
     },
     /** Forgets the credential without contacting the identity provider. */

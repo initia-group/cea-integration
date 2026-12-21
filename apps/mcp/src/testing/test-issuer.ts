@@ -102,7 +102,7 @@ export async function startTestIssuer(): Promise<TestIssuer> {
     return {
       token_type: 'Bearer',
       expires_in: state.accessTokenLifetime,
-      access_token: jwt({ ...common, exp: now + state.accessTokenLifetime, aud: ['cea-api'], azp: clientId, typ: 'Bearer', scope: 'openid email' }),
+      access_token: jwt({ ...common, jti: randomUUID(), exp: now + state.accessTokenLifetime, aud: ['cea-api'], azp: clientId, typ: 'Bearer', scope: 'openid email' }),
       id_token: jwt({ ...common, exp: now + 300, aud: clientId, azp: clientId, typ: 'ID' }),
       refresh_token: refreshToken,
       scope: 'openid email',

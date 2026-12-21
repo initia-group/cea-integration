@@ -13,7 +13,7 @@
 //                  dependency order and skips versions already on npm, so that a rerun after a
 //                  partial release completes it. Always with --provenance: only the public release
 //                  mirror publishes, and npm generates provenance only from a public repository.
-// Authentication is npm's: trusted publishing (OIDC) when configured, otherwise NODE_AUTH_TOKEN.
+// Authentication is npm's: trusted publishing (OIDC) of the mirror's publish workflow (#275).
 // Imports only Node.js built-ins: the publish job never runs node_modules code.
 import { spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

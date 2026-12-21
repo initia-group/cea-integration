@@ -26,8 +26,8 @@ function session(apiUrl: string) {
   const events: string[] = [];
   return {
     events,
-    async access(force = false) {
-      events.push(force ? 'refresh' : 'access');
+    async access(rejectedAccessToken?: string) {
+      events.push(rejectedAccessToken === undefined ? 'access' : 'refresh');
       return { accessToken: 'token', apiUrl };
     },
     async forget() { events.push('forget'); },

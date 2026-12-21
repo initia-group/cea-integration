@@ -1,8 +1,8 @@
 {
-  "version": "0.1.0",
+  "version": "0.1.1",
   "packages": [
-    "@initia-group/cea-conformance@0.1.0",
-    "@initia-group/cea-relying-party@0.1.0",
-    "@initia-group/cea-mcp@0.1.0"
+    "@initia-group/cea-conformance@0.1.1",
+    "@initia-group/cea-relying-party@0.1.1",
+    "@initia-group/cea-mcp@0.1.1"
   ]
 }

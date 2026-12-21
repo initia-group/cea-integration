@@ -6,8 +6,8 @@ name: npm publish
 # accepts deployments from tags v* only.
 #
 # build installs, checks that the tag names the release version, builds, type-checks, tests and packs
-# the packages without any credential. publish holds the credentials (id-token: write for trusted
-# publishing and provenance, the environment secret NPM_TOKEN as fallback) and therefore installs no
+# the packages without any credential. publish holds the only credential, id-token: write for trusted
+# publishing (OIDC) and provenance; no npm token exists (deleted 2026-12-20). It therefore installs no
 # dependencies of this repository: the only code it installs is the pinned npm CLI from the registry,
 # with --ignore-scripts, because trusted publishing needs a newer npm than Node.js ships. It publishes
 # the tested tarballs with scripts/npm-packages.mjs, which imports only Node.js built-ins, always with
@@ -59,7 +59,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    # Deployments from tags v* only; secret NPM_TOKEN until trusted publishing is configured.
+    # Deployments from tags v* only; no secret. Every package trusts this workflow file and environment.
     environment: npm-publish
     # id-token: trusted publishing (OIDC) and provenance.
     permissions:
@@ -81,8 +81,4 @@ jobs:
           name: npm-packages
           path: ${{ runner.temp }}/npm-packages
       - name: Publish the missing versions in dependency order with provenance
-        env:
-          # npm uses trusted publishing (OIDC) when it is configured for the package and this token
-          # otherwise. Delete the secret once every package uses trusted publishing.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: node scripts/npm-packages.mjs publish "$RUNNER_TEMP/npm-packages"

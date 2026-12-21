@@ -8,7 +8,7 @@ import type { ClientType } from './contract.js';
 import { createTestIssuer } from './test-issuer.js';
 
 export const packageName = '@initia-group/cea-conformance';
-export const packageVersion = '0.1.0';
+export const packageVersion = '0.1.1';
 
 export interface CheckResult extends CheckOutcome {
   readonly id: string;
