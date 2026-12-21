@@ -1,6 +1,6 @@
 {
   "name": "@initia-group/cea-relying-party",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "CEA-specific relying-party logic for TypeScript backends: token validation, version-guarded back-channel logout and single-flight refresh with rotation.",
   "keywords": [
     "cea",

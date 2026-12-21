@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { loadConformanceConfig } from './config.js';
 import { runConformance } from './run.js';
-import { freePort } from './testing/free-port.js';
+import { fixturePort } from './testing/fixture-port.js';
 
 // The reference application (apps/example) started from its own conformance
 // configuration, as a developer's project would be. Only the port changes, so
@@ -11,7 +11,7 @@ const configFile = fileURLToPath(new URL('../../../apps/example/cea-conformance.
 
 it('passes every check with the reference application', async () => {
   const { config, directory } = await loadConformanceConfig(configFile);
-  const port = await freePort();
+  const port = await fixturePort();
 
   const report = await runConformance({
     config: { ...config, baseUrl: `http://localhost:${port}` },

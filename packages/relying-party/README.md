@@ -22,7 +22,7 @@ library.
 npm install @initia-group/cea-relying-party
 ```
 
-Node.js 22.12 or later on macOS or Linux; version 0.1.0 does not support Windows.
+Node.js 22.12 or later on macOS or Linux; this version does not support Windows.
 
 The package is ESM only. CommonJS code loads it with `require()` on Node.js
 22.12 or later. TypeScript needs `moduleResolution` `node16`, `nodenext` or

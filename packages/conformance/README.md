@@ -11,7 +11,7 @@ The CEA MCP server [`@initia-group/cea-mcp`](https://www.npmjs.com/package/@init
 runs this test for you (`run_conformance_test`); the command line below runs
 it without an assistant, for example in your CI.
 
-Node.js 22.12 or later on macOS or Linux; version 0.1.0 does not support Windows.
+Node.js 22.12 or later on macOS or Linux; this version does not support Windows.
 
 ```sh
 npx @initia-group/cea-conformance            # reads ./cea-conformance.json

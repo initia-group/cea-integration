@@ -94,6 +94,13 @@ describe('prompts', () => {
     expect(text).toMatch(/\*\*In Review\*\*; a platform administrator decides manually/);
   });
 
+  it('register explains the refusals that need the owner in the CEA management UI', async () => {
+    const text = promptText(await mcp.client.getPrompt({ name: 'register' }));
+    expect(text).toMatch(/`applicationLimitReached`[^\n]*archive an application[^\n]*https:\/\/cea\.initia\.group\/applications[^\n]*free a slot/);
+    expect(text).toMatch(/`dataProcessingAgreementRequired`[^\n]*data processing agreement[^\n]*https:\/\/cea\.initia\.group\/applications\/new[^\n]*`submit_application` again/);
+    expect(text).toMatch(/cannot archive applications or accept the data processing agreement/);
+  });
+
   it('status covers review status and reason, availability and technical activation, resubmission and final rejection', async () => {
     const text = promptText(await mcp.client.getPrompt({ name: 'status' }));
     expect(text).toMatch(/review status, the review reason \(if any\), the availability and the technical activation/);

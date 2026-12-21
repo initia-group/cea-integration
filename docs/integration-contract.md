@@ -156,6 +156,20 @@ is **Active**.
   registered only for a public client; a confidential client must not register
   any.
 
+### Submission refusals
+
+Besides the configuration rules, CEA refuses a submission for two reasons of
+the owner's account (public beta, decided 2026-12-21). They are no obligations
+of the application. The management GraphQL API and the owner token API that
+the CEA MCP server uses report them alike, as a GraphQL error whose
+`extensions` carry `code` and `businessCode`; only the owner can resolve them,
+in the CEA management UI:
+
+| `businessCode` | `code` | Meaning | Next step |
+| --- | --- | --- | --- |
+| `applicationLimitReached` | `CONFLICT` | The account already has the maximum number of applications the CEA installation allows. Archived and rejected applications do not count; platform administrators are exempt. Restoring an archive is refused the same way. | Archive an application that is no longer needed to free a slot, then submit again. |
+| `dataProcessingAgreementRequired` | `FORBIDDEN` | The account has not accepted the current version of CEA's data processing agreement (AVV). A new version binds only the next submission; resubmission, configuration updates and archive restoration are not refused. | Accept the agreement on the management UI's submission page (`/applications/new`), which shows it with a link to its text, then submit again. |
+
 ## Client secret
 
 A confidential client has no secret after provisioning. The owner generates it

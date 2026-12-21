@@ -6,7 +6,8 @@
     "packages/conformance",
     "packages/relying-party",
     "apps/mcp",
-    "apps/example"
+    "apps/example",
+    "apps/starter"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",

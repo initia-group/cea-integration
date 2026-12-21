@@ -17,7 +17,7 @@ a dependency of the package, and recommends the TypeScript library
 
 ## Setup
 
-Node.js 22.12 or later is required, on macOS or Linux; version 0.1.0 does
+Node.js 22.12 or later is required, on macOS or Linux; this version does
 not support Windows. Claude Code, from the project that integrates CEA:
 
 ```sh
@@ -124,7 +124,7 @@ sign-in is kept for a reactivation), `accountNotUsable` (e-mail address not veri
 `code` and `message`; arguments that do not match a tool's input schema are
 reported with `argumentMissing` or `argumentInvalid` and the path of the
 argument, for example `configuration.signInLifetimeSeconds`), `ceaRejected` (with
-CEA's `businessCode` and `graphqlCode`), `applicationNotFound`,
+CEA's `businessCode` and `graphqlCode`; see below), `applicationNotFound`,
 `projectNotLinked`, `projectLinkedElsewhere`, `preconditionsNotMet`,
 `rotationConfirmationRequired`, `secretOutcomeUnknown` (the answer to the
 secret request was lost; not retried), `secretNotSaved`,
@@ -133,6 +133,16 @@ secret request was lost; not retried), `secretNotSaved`,
 symbolic link, or Git still does not ignore the file after the ignore rule was
 added; no secret is generated and the file is not written),
 `conformanceConfigurationMissing`, `internalError`.
+
+Two refusals of `submit_application` need the owner in the CEA management UI,
+because the MCP server can neither archive applications nor accept the data
+processing agreement. Their `ceaRejected` error adds `managementUrl` and
+`nextSteps`:
+
+| `businessCode` | Meaning | `managementUrl` and next steps |
+| --- | --- | --- |
+| `applicationLimitReached` | The account already has the maximum number of applications; archived and rejected applications do not count | `<base URL>/applications`: archive an application that is no longer needed to free a slot, then call `submit_application` again |
+| `dataProcessingAgreementRequired` | The account has not accepted the current version of CEA's data processing agreement (AVV) | `<base URL>/applications/new`: the owner accepts the agreement there (with a link to its text), then call `submit_application` again |
 
 | Resource | Content |
 | --- | --- |

@@ -5,6 +5,7 @@ import { recommendationsFor, validateApplicationInput, type OidcConfiguration } 
 import { projectLinkFileName, readProjectLink, resolveProjectDirectory, writeProjectLink } from './project-link.js';
 import type { Settings } from './settings.js';
 import type { RegisterTool, Structured } from './tool-result.js';
+import { managementUrl } from './url.js';
 
 
 const oidcConfiguration = z.object({
@@ -52,7 +53,7 @@ function nextSteps(application: ApplicationData): string[] {
   const updateHint = 'update_oidc_configuration changes the OIDC configuration, for example to add redirect URIs; the client type cannot change once provisioning has started.';
   switch (application.reviewStatus) {
     case 'IN_REVIEW':
-      return ['The application is In Review. A platform administrator decides manually; CEA sends no notification. Check again later with the status prompt.', updateHint];
+      return ['The application is In Review. A platform administrator decides manually; CEA e-mails the owner the decision. Check again later with the status prompt.', updateHint];
     case 'CHANGES_REQUIRED':
       return [
         `CEA requires changes: ${application.reviewReason ?? 'see the review reason'}. Edit the name or OIDC configuration and resubmit with resubmit_application; the application then returns to In Review.`,
@@ -132,6 +133,39 @@ export function applicationAccess(api: CeaApi, settings: Settings) {
 
 const loopbackHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
 
+/**
+ * CEA's refusals of a submission that only the owner can resolve, in the CEA
+ * management UI: the owner scope of the MCP server can neither archive an
+ * application nor accept the data processing agreement (specification
+ * public-beta).
+ */
+function submissionRefusal(error: unknown, ceaBaseUrl: string): unknown {
+  if (!(error instanceof CeaMcpError) || error.code !== 'ceaRejected') return error;
+  const page = (path: string) => managementUrl(ceaBaseUrl, path);
+  switch (error.details['businessCode']) {
+    case 'applicationLimitReached':
+      return new CeaMcpError(error.code, error.message, {
+        ...error.details,
+        managementUrl: page('/applications'),
+        nextSteps: [
+          `Archive an application you no longer need in the CEA management UI (${page('/applications')}) to free a slot; the MCP server cannot archive applications. An approved application can be archived once a platform administrator has disabled it.`,
+          'Then call submit_application again with the same input.',
+        ],
+      });
+    case 'dataProcessingAgreementRequired':
+      return new CeaMcpError(error.code, error.message, {
+        ...error.details,
+        managementUrl: page('/applications/new'),
+        nextSteps: [
+          `Ask the owner to open ${page('/applications/new')} in the CEA management UI and accept the data processing agreement there (Accept, with a link to the agreement's text); the MCP server cannot accept it.`,
+          'Then call submit_application again with the same input.',
+        ],
+      });
+    default:
+      return error;
+  }
+}
+
 /** Step 1 tools: validate, submit, status, edit and resubmit, update the OIDC configuration. */
 export function registerApplicationTools(
   context: { readonly api: CeaApi; readonly settings: Settings; readonly register: RegisterTool },
@@ -174,7 +208,7 @@ export function registerApplicationTools(
     await api.request(
       'mutation Submit($input: SubmitApplicationInput!) { submitApplication(input: $input) { applicationId } }',
       { input: { id: input.applicationId, name: input.name, oidcConfiguration: oidcInput(input.oidcConfiguration) } },
-    );
+    ).catch((error: unknown) => { throw submissionRefusal(error, settings.ceaBaseUrl); });
     const previous = await readProjectLink(directory).catch(() => undefined);
     const path = await writeProjectLink(directory, { ceaBaseUrl: settings.ceaBaseUrl, applicationId: input.applicationId });
     return {

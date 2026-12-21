@@ -13,6 +13,7 @@ integrated application needs:
 | [`@initia-group/cea-mcp`](apps/mcp/README.md) | `apps/mcp` | Local MCP server: lets Claude Code or another MCP-capable assistant register your application with CEA, fetch its client secret, guide the implementation and run the conformance test, acting for you as the signed-in application owner |
 | [`@initia-group/cea-conformance`](packages/conformance/README.md) | `packages/conformance` | Conformance test: starts your application against a built-in test issuer and checks the obligations of the integration contract; needs no CEA account |
 | [`@initia-group/cea-relying-party`](packages/relying-party/README.md) | `packages/relying-party` | TypeScript relying-party library for backends: token validation, sign-in, sessions, single-flight refresh and back-channel logout as the contract requires |
+| [Express starter](apps/starter/README.md) | `apps/starter` | A minimal Express application on the relying-party library to copy as the start of your own; set issuer, client ID and secret and run `npm start` |
 | [Reference application](apps/example/README.md) | `apps/example` | A complete Express and React application built on the relying-party library; not published to npm |
 | [Integration contract](docs/integration-contract.md) | `docs/integration-contract.md` | What an integrated application relies on and must do; the conformance checks name its obligations |
 
@@ -20,6 +21,32 @@ The packages need Node.js 22.12 or later on macOS or Linux; Windows is not
 supported yet. They are MIT-licensed ([LICENSE](LICENSE)).
 
 ## Getting started
+
+The quickstart at <https://cea.initia.group/quickstart> walks through every
+step from a new account to the first sign-in of an end user, in English and
+German.
+
+### Get a CEA account
+
+CEA is a free public beta at `https://cea.initia.group`, without guaranteed
+availability.
+
+1. Open `https://cea.initia.group/sign-in`, choose **Register** and confirm
+   your e-mail address. The account signs you in to the management UI and to
+   the MCP server.
+2. Register your application in the management UI (**Register
+   application**) or through the MCP server below. A CEA administrator
+   approves every application; you receive an e-mail with the result.
+3. After the approval, the application's page shows the issuer and the client
+   ID; generate the client secret there, or let the MCP server fetch it.
+
+### The Express starter
+
+The [Express starter](apps/starter/README.md) is the shortest way to a
+working sign-in in Node.js: copy `apps/starter`, put the issuer, client ID and
+secret into its `.env` and run `npm install` and `npm start`. Its README lists
+the values to register. From a clone of this repository, run `npm ci` and
+`npm run build` first, then `npm start` in `apps/starter`.
 
 ### With an assistant: the MCP server
 

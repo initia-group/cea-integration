@@ -154,10 +154,13 @@ describe('owner session', () => {
     };
     const session = createOwnerSession({ ceaBaseUrl, store, browser: undefined, readAccount: async () => ({ accountId: 'demo-user' }), log: () => {} });
 
-    const [first, second] = await Promise.allSettled([session.access(), session.access()]);
+    // Which of the two calls reaches the lock first depends on which read of the credential file
+    // completes first, so the test checks one failed and one later refresh, not their order.
+    const results = await Promise.allSettled([session.access(), session.access()]);
 
-    expect(first).toMatchObject({ status: 'rejected', reason: { message: 'lock unavailable' } });
-    expect(second).toMatchObject({ status: 'fulfilled', value: { apiUrl } });
+    expect(results.filter((result) => result.status === 'rejected')).toMatchObject([{ reason: { message: 'lock unavailable' } }]);
+    expect(results.filter((result) => result.status === 'fulfilled')).toMatchObject([{ value: { apiUrl } }]);
+    expect(lockAttempts).toBe(2);
     const stored = await shared.read(ceaBaseUrl);
     expect(stored?.refreshToken).not.toBe(expired.refreshToken);
     expect(await issuer.refresh(stored!.refreshToken)).toBe(200);

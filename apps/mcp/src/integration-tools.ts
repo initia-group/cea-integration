@@ -61,7 +61,7 @@ function requireReady(application: ApplicationData): void {
       break;
     case 'IN_REVIEW':
       missing.push('approved');
-      reasons.push('The application is In Review: a platform administrator decides manually and CEA sends no notification. Start step 2 again after approval.');
+      reasons.push('The application is In Review: a platform administrator decides manually and CEA e-mails the owner the decision. Start step 2 again after approval.');
       break;
     case 'CHANGES_REQUIRED':
       missing.push('approved');

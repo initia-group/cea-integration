@@ -4,6 +4,7 @@ import { implementedContractVersion, integrationContract, obligationChecklist } 
 import { realSignInGuidance } from './integration-tools.js';
 import { projectLinkFileName } from './project-link.js';
 import type { Settings } from './settings.js';
+import { managementUrl } from './url.js';
 
 const applicationIdRule =
   '3 to 40 characters: lowercase letters, digits and single hyphens, starting with a letter and not ending with a hyphen';
@@ -24,8 +25,10 @@ Work through these steps with me and ask before anything is submitted:
 4. Redirect URIs: register the production \`https\` callback URIs **and** \`http://localhost:<port>/...\` callback URIs for local development next to them, so that I can sign in locally after approval. Add post-logout redirect URIs and a start URL if the application has them.
 5. For a confidential client, the back-channel logout URL must be the **public \`https\` URL of the production backend** with a DNS host name (no IP address, no \`localhost\`); CEA refuses other URLs, and the production pilot cannot deliver logouts to a locally running application. A public client has no back-channel logout URL; web origins are only for public clients.
 6. Call \`validate_oidc_configuration\` with the application ID, name and OIDC configuration. Fix every reported problem, then show me the final values and wait for my confirmation.
-7. Call \`submit_application\`. It records the CEA base URL and the application ID in \`${projectLinkFileName}\` in the project root; that file contains no secret and can be committed. Explain CEA's structured errors in plain words and correct the input if CEA rejects it.
-8. Finish by stating clearly: the application is **In Review**; a platform administrator decides manually; CEA sends no notification; I can check the outcome any time with the \`status\` prompt; step 2 begins after approval.
+7. Call \`submit_application\`. It records the CEA base URL and the application ID in \`${projectLinkFileName}\` in the project root; that file contains no secret and can be committed. Explain CEA's structured errors in plain words and correct the input if CEA rejects it. Two refusals need me in the CEA management UI, because the MCP server cannot archive applications or accept the data processing agreement; pass on their \`nextSteps\` and do not retry before I have acted:
+   - \`applicationLimitReached\`: my account already has the maximum number of applications (archived and rejected applications do not count). I archive an application I no longer need at ${managementUrl(ceaBaseUrl, '/applications')} to free a slot; then call \`submit_application\` again.
+   - \`dataProcessingAgreementRequired\`: my account has not accepted the current data processing agreement (AVV) of CEA. I open ${managementUrl(ceaBaseUrl, '/applications/new')} and accept it there; then call \`submit_application\` again.
+8. Finish by stating clearly: the application is **In Review**; a platform administrator decides manually and CEA e-mails me the decision; I can check the outcome any time with the \`status\` prompt; step 2 begins after approval.
 
 Background: the integration contract (resource \`cea://integration-contract\`, version ${implementedContractVersion}) and the obligation checklists \`cea://obligations/confidential\` and \`cea://obligations/public\`.`;
 }
@@ -37,7 +40,7 @@ export function statusPromptText(): string {
 2. Report the review status, the review reason (if any), the availability and the technical activation in plain words, and pass on the \`nextSteps\` of the result.
 3. On **Changes Required**: quote the review reason, offer to edit the application and resubmit it. With my agreement, change the name or OIDC configuration, call \`validate_oidc_configuration\`, then \`resubmit_application\`; afterwards the application is In Review again.
 4. On **Rejected**: explain that rejection is final; the application cannot be resubmitted, and I may submit a new application with another ID through the \`register\` prompt.
-5. On **In Review**: a platform administrator decides manually and CEA sends no notification; check again later.
+5. On **In Review**: a platform administrator decides manually and CEA e-mails me the decision; check again later.
 6. While the application is neither archived nor rejected, \`update_oidc_configuration\` changes its OIDC configuration, for example to add redirect URIs. The client type cannot change once provisioning has started.`;
 }
 

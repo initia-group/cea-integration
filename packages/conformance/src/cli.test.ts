@@ -9,7 +9,7 @@ import { createServer } from 'node:http';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { ClientType } from './contract.js';
 import { fixtureConfig, fixtureDirectory } from './testing/fixture-defects.js';
-import { freePort } from './testing/free-port.js';
+import { fixturePort } from './testing/fixture-port.js';
 
 // The published command line, built to dist/ as npx runs it, in a project
 // directory holding a cea-conformance.json.
@@ -31,7 +31,7 @@ afterAll(() => {
 });
 
 async function writeProject(defect?: string, clientType: ClientType = 'confidential', beforeStart = ''): Promise<void> {
-  const port = await freePort();
+  const port = await fixturePort();
   const { environment: _environment, ...config } = fixtureConfig(port, clientType);
   writeFileSync(join(project, 'cea-conformance.json'), JSON.stringify({
     ...config,
@@ -147,7 +147,7 @@ describe('cea-conformance', () => {
     ['SIGTERM', 143],
     ['SIGHUP', 129],
   ] as const)('stops the application before it exits on %s while the application is not yet ready', async (signal, status) => {
-    const port = await freePort();
+    const port = await fixturePort();
     const { environment: _environment, ...config } = fixtureConfig(port);
     rmSync(join(project, 'application.pid'), { force: true });
     writeFileSync(join(project, 'not-ready.mjs'), notReadyApplication);
@@ -172,7 +172,7 @@ describe('cea-conformance', () => {
   }, 40_000);
 
   it('exits 1 and checks nothing when another process already answers at the readiness URL', async () => {
-    const port = await freePort();
+    const port = await fixturePort();
     const { environment: _environment, ...config } = fixtureConfig(port);
     writeFileSync(join(project, 'cea-conformance.json'), JSON.stringify({ ...config, startCommand: 'sleep 30' }));
     const foreign = createServer((_request, response) => { response.end('ok'); });

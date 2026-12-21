@@ -56,7 +56,7 @@ function rejection(error: GraphQLError): CeaMcpError {
   });
 }
 
-/** Plain-language explanations of CEA's business codes for the operations of step 1. */
+/** Plain-language explanations of CEA's business codes for the operations of step 1; tools add next steps where the owner has to act. */
 const explanations: Readonly<Record<string, string>> = {
   applicationIdInvalid: 'The application ID must be 3 to 40 lowercase letters, digits and single hyphens, start with a letter and not end with a hyphen.',
   applicationNameRequired: 'The application needs a name.',
@@ -82,6 +82,8 @@ const explanations: Readonly<Record<string, string>> = {
   clientSecretGenerationDisabled: 'This CEA installation does not generate client secrets.',
   activeAccountRequired: 'Your CEA account is inactive.',
   accountNotFound: 'CEA does not know your account. Sign in again.',
+  applicationLimitReached: 'Application limit reached: your account already has the maximum number of applications. Archived and rejected applications do not count.',
+  dataProcessingAgreementRequired: 'Your account has not accepted the current data processing agreement (AVV) of CEA, which every submission requires. Only the owner can accept it, in the CEA management UI.',
 };
 
 export function explain(businessCode: string | undefined): string | undefined {

@@ -7,3 +7,8 @@
 export function parseUrl(value: string): URL | null {
   return URL.canParse(value) ? new URL(value) : null;
 }
+
+/** A page of the CEA management UI, which runs at the CEA base URL. */
+export function managementUrl(ceaBaseUrl: string, path: string): string {
+  return new URL(path, ceaBaseUrl).href;
+}

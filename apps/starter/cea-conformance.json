@@ -1,0 +1,13 @@
+{
+  "clientType": "confidential",
+  "startCommand": "SIGN_IN_LIFETIME_SECONDS=10 npm start",
+  "baseUrl": "http://localhost:3000",
+  "paths": {
+    "readiness": "/ready",
+    "signIn": "/auth/login",
+    "callback": "/auth/callback",
+    "protectedResource": "/api/me",
+    "backChannelLogout": "/auth/backchannel-logout"
+  },
+  "signInLifetimeSeconds": 10
+}
