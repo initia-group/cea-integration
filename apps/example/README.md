@@ -209,10 +209,10 @@ application on its confirmation page.
    then **Create account**. Enter a new username, email address, first and last
    name. No password is chosen until the email address is verified.
 2. The verification page names the address and offers **Resend verification
-   email**. Protected `GET /api/identity` still returns 401. In Mailpit open the
-   actual **Verify email** message. Inspect its CEA heading, recipient, action,
+   e-mail**. Protected `GET /api/identity` still returns 401. In Mailpit open the
+   actual **Verify e-mail** message. Inspect its CEA heading, recipient, action,
    one-use/expiry wording and fallback link at desktop and mobile widths. Follow
-   **Verify email address** in that message, using the registration browser.
+   **Verify e-mail address** in that message, using the registration browser.
 3. Choose and confirm a password. On **Register for [application name]**, check
    the application/account context and choose **Register**. Only then should the
    example show the verified email, client ID and issuer on its protected page.

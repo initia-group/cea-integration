@@ -51,6 +51,16 @@ function isBackChannelLogoutUrl(value: string, allowLoopback: boolean): boolean 
     ((url.protocol === 'https:' && isDnsHostname(url.hostname)) || (allowLoopback && isHttpLoopback(value, url)));
 }
 
+// Mirrors the loopback rule of CEA's domain, as does the management UI's OIDC
+// form; the standalone MCP package cannot import the domain. Change all three
+// together and keep the loopback cases in their tests identical.
+const loopbackHostnames = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** Only a confidential client whose redirect URIs are all loopback may omit the back-channel logout URL (decision 2026-12-21, #373). */
+function isLoopbackOnly(redirectUris: readonly string[]): boolean {
+  return redirectUris.length > 0 && redirectUris.every((uri) => loopbackHostnames.has(parseWebUrl(uri)?.hostname ?? ''));
+}
+
 function isWebOrigin(value: string): boolean {
   return /^https?:\/\/[^/?#@*]+$/i.test(value) && parseWebUrl(value) !== undefined;
 }
@@ -94,7 +104,7 @@ export function validateApplicationInput(input: {
   if (configuration.clientType === 'confidential') {
     if (webOrigins.length > 0) problems.push(problem(field('webOrigins'), 'oidcWebOriginsForbidden', 'CEA-CFG-04'));
     if (blank(configuration.backChannelLogoutUrl)) {
-      problems.push(problem(field('backChannelLogoutUrl'), 'oidcBackChannelLogoutUrlRequired', 'CEA-CFG-03'));
+      if (!isLoopbackOnly(configuration.redirectUris)) problems.push(problem(field('backChannelLogoutUrl'), 'oidcBackChannelLogoutUrlRequired', 'CEA-CFG-03'));
     } else if (!isBackChannelLogoutUrl(configuration.backChannelLogoutUrl ?? '', options.allowLoopbackBackChannelLogout)) {
       problems.push(problem(field('backChannelLogoutUrl'), 'oidcBackChannelLogoutUrlInvalid', 'CEA-CFG-03'));
     }

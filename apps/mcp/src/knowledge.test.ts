@@ -27,8 +27,9 @@ describe('tool surface', () => {
   it('offers sign-in, the owner actions of both steps and the conformance test only: no archive, restore or administrator tool', async () => {
     const { tools } = await mcp.client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toEqual([
-      'get_account', 'get_application_status', 'prepare_integration', 'resubmit_application', 'run_conformance_test',
-      'sign_in', 'sign_out', 'submit_application', 'update_oidc_configuration', 'validate_oidc_configuration',
+      'change_registration_policy', 'get_account', 'get_application_status', 'invite_to_application', 'list_application_access',
+      'prepare_integration', 'resubmit_application', 'run_conformance_test',
+      'sign_in', 'sign_out', 'submit_application', 'update_oidc_configuration', 'validate_oidc_configuration', 'withdraw_invitation',
     ]);
   });
 
@@ -38,6 +39,22 @@ describe('tool surface', () => {
     });
     expect(validated.structured['problems']).toEqual([
       expect.objectContaining({ code: 'oidcBackChannelLogoutUrlInvalid', obligation: 'CEA-CFG-03' }),
+    ]);
+  });
+  // Decision 2026-12-21 (#373): optional only while every redirect URI is a loopback address.
+  it('lets a loopback-only confidential client omit the back-channel logout URL and requires it otherwise', async () => {
+    const local = await mcp.call('validate_oidc_configuration', {
+      oidcConfiguration: { clientType: 'confidential', redirectUris: ['http://localhost:3000/auth/callback'] },
+    });
+    expect(local.structured['problems']).toEqual([]);
+    const mixed = await mcp.call('validate_oidc_configuration', {
+      oidcConfiguration: {
+        clientType: 'confidential',
+        redirectUris: ['http://localhost:3000/auth/callback', 'https://app.example/auth/callback'],
+      },
+    });
+    expect(mixed.structured['problems']).toEqual([
+      expect.objectContaining({ code: 'oidcBackChannelLogoutUrlRequired', obligation: 'CEA-CFG-03' }),
     ]);
   });
 });
@@ -59,9 +76,19 @@ describe('prompts', () => {
     expect(text).toMatch(/\*\*TypeScript\*\*[^\n]*reference application[^\n]*https:\/\/github\.com\/initia-group\/cea-integration\/tree\/main\/apps\/example\b/);
     expect(text).toMatch(/\*\*TypeScript\*\*[^\n]*`@initia-group\/cea-relying-party`[^\n]*npm install @initia-group\/cea-relying-party/);
     expect(text).toMatch(/\*\*TypeScript\*\*[^\n]*https:\/\/www\.npmjs\.com\/package\/@initia-group\/cea-relying-party[^\n]*development-only/);
+    expect(text).toMatch(/\*\*TypeScript\*\*[^\n]*development-only[^\n]*PostgreSQL[^\n]*`@initia-group\/cea-relying-party\/postgres`[^\n]*table SQL[^\n]*encryption key[^\n]*purge/);
     expect(text).toMatch(/\*\*Other languages\*\*[^\n]*language-neutral obligations[^\n]*cea:\/\/obligations\/confidential/);
     expect(text).toMatch(/run_conformance_test[\s\S]*until (it|the report) passes/);
     expect(text).toMatch(/real sign-in against CEA/);
+  });
+
+  // Decision 2 of 2026-12-22 (docs/specs/mcp-access-management.md, #399).
+  it('integrate offers invitations for an active invitation-only application and mentions the owner access', async () => {
+    const text = promptText(await mcp.client.getPrompt({ name: 'integrate' }));
+    expect(text).toMatch(/Active and Invitation only[^\n]*invite_to_application/);
+    expect(text).toMatch(/owner already has access[^\n]*without an invitation/);
+    expect(text).toMatch(/list_application_access[^\n]*withdraw_invitation/);
+    expect(text).toMatch(/access requests[^\n]*block[^\n]*management UI/);
   });
 
   // Product decision of 2026-12-18 (#314): 0.1.0 verifies public clients only with a server-driven sign-in.
@@ -90,8 +117,21 @@ describe('prompts', () => {
     expect(text).toMatch(/public client[^.]*only after warning me: a public client receives no back-channel logout/);
     expect(text).toMatch(/`http:\/\/localhost:<port>\/...` callback URIs for local development next to them/);
     expect(text).toMatch(/public `https` URL of the production backend/);
+    // Decision 2026-12-21 (#373).
+    expect(text).toMatch(/all redirect URIs are loopback addresses[^\n]*leave the back-channel logout URL out[^\n]*never invent one/);
     expect(text).toMatch(/validate_oidc_configuration[\s\S]*submit_application/);
     expect(text).toMatch(/\*\*In Review\*\*; a platform administrator decides manually/);
+  });
+
+  it('register asks for the registration policy, explains both options and recommends Invitation only for internal tools', async () => {
+    const text = promptText(await mcp.client.getPrompt({ name: 'register' }));
+    // Decision 1 of 2026-12-22 (docs/specs/mcp-access-management.md).
+    expect(text).toMatch(/Always ask me for the \*\*registration policy\*\*; never choose it silently/);
+    expect(text).toMatch(/\*\*Open\*\* \(`open`\): every person with a CEA account can register/);
+    expect(text).toMatch(/\*\*Invitation only\*\* \(`invitationOnly`\): only people the owner invites/);
+    expect(text).toMatch(/Recommend Invitation only for internal tools/);
+    expect(text).toMatch(/change_registration_policy/);
+    expect(text).toMatch(/registration policy[\s\S]*validate_oidc_configuration[^\n]*registration policy[\s\S]*submit_application` with the chosen registration policy/);
   });
 
   it('register explains the refusals that need the owner in the CEA management UI', async () => {

@@ -1,6 +1,6 @@
 {
   "name": "@initia-group/cea-conformance",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Conformance test for applications integrated with CEA: starts the application against a built-in test issuer and checks the obligations of the CEA integration contract.",
   "keywords": [
     "cea",

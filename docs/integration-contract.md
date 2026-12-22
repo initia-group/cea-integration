@@ -151,7 +151,14 @@ is **Active**.
   no redirects. A CEA installation running in development mode may
   additionally accept `http://localhost` and `http://127.0.0.1`; the production
   pilot does not, so a locally running application receives no logout
-  deliveries from it.
+  deliveries from it. A confidential client whose redirect URIs are all
+  loopback addresses (`localhost`, `127.0.0.1` or `[::1]`), that is, an
+  application that runs only on a developer's machine, may leave the
+  back-channel logout URL empty and should do so instead of registering an
+  invented URL; CEA requires the URL again as soon as one redirect URI is not
+  a loopback address. The obligation applies in full to every application
+  reachable outside the developer's machine
+  (decision of 2026-12-21 (`docs/specs/public-beta-polish.md#decisions-on-related-tickets-2026-12-21` in the CEA repository)).
 - **`CEA-CFG-04`** Web origins (scheme, host and optional port, no path) may be
   registered only for a public client; a confidential client must not register
   any.

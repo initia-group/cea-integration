@@ -1,6 +1,9 @@
 import type { AuthorizationTransaction, TokenSet } from './provider.js';
 import type { LogoutTarget } from './version-boundary.js';
 
+/** How long an ended session ID is reported as `ended`. */
+export const defaultEndedSessionRetentionMs = 10 * 60 * 1_000;
+
 /** A started sign-in, bound to the browser that started it. */
 export interface PendingSignIn extends AuthorizationTransaction {
   /** Unix milliseconds after which the sign-in can no longer complete. */

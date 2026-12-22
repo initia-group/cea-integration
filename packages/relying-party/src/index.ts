@@ -11,9 +11,9 @@ export type {
 export { ProviderConfigurationError, ProviderUnavailableError, discoverCeaProvider, isLoopback } from './provider.js';
 export type { AuthorizationTransaction, CeaProvider, ProviderSettings, TokenResult, TokenSet } from './provider.js';
 export type { LocalSession, Lock, PendingSignIn, ReplayLedger, SessionAddress, SessionStore, StoredSession } from './storage.js';
+export { defaultEndedSessionRetentionMs } from './storage.js';
 export {
   createDevelopmentMemoryLock, createDevelopmentMemoryReplayLedger, createDevelopmentMemorySessionStore,
-  defaultEndedSessionRetentionMs,
 } from './development-memory.js';
 export { createSessionCoordinator, defaultSignInLifetimeMs } from './session-coordinator.js';
 export type {

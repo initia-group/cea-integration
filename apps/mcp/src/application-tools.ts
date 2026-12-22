@@ -12,17 +12,33 @@ const oidcConfiguration = z.object({
   clientType: z.enum(['confidential', 'public']).describe('confidential (recommended, needs a backend) or public (browser-only)'),
   redirectUris: z.array(z.string()).describe('Exact callback URIs: production https URIs and http://localhost URIs for local development'),
   postLogoutRedirectUris: z.array(z.string()).optional(),
-  backChannelLogoutUrl: z.string().optional().describe('Confidential clients only: public https URL of the production backend'),
+  backChannelLogoutUrl: z.string().optional().describe('Confidential clients only: public https URL of the production backend; leave it out while every redirect URI is a loopback address (localhost, 127.0.0.1, [::1])'),
   webOrigins: z.array(z.string()).optional().describe('Public clients only: scheme, host and optional port'),
   startUrl: z.string().optional(),
 });
 
-const projectDirectory = z.string().optional()
+/** Decision 2026-12-22 (docs/specs/mcp-access-management.md): Open unless the developer chooses Invitation only. */
+const registrationPolicyArgument = z.enum(['open', 'invitationOnly'])
+  .describe('Who may sign in: open (every CEA account confirms the registration itself) or invitationOnly (only people the owner invites; recommended for internal tools)');
+export type RegistrationPolicy = z.infer<typeof registrationPolicyArgument>;
+
+/** The registration policy as the MCP tools name it and as the CEA API's enum. */
+const registrationPolicyValues = { open: 'OPEN', invitationOnly: 'INVITATION_ONLY' } as const;
+
+export function registrationPolicyOf(application: Pick<ApplicationData, 'registrationPolicy'>): RegistrationPolicy {
+  return application.registrationPolicy === registrationPolicyValues.invitationOnly ? 'invitationOnly' : 'open';
+}
+
+function policyInput(registrationPolicy: RegistrationPolicy): ApplicationData['registrationPolicy'] {
+  return registrationPolicyValues[registrationPolicy];
+}
+
+export const projectDirectory = z.string().optional()
   .describe('Absolute project directory holding cea-integration.json; defaults to the directory the MCP server runs in');
-const applicationIdArgument = z.string().optional()
+export const applicationIdArgument = z.string().optional()
   .describe(`Application ID; defaults to the one in ${projectLinkFileName}`);
 
-const applicationFields = `id version name isArchived reviewStatus reviewReason availability availabilityReason
+const applicationFields = `id version name isArchived registrationPolicy reviewStatus reviewReason availability availabilityReason
   technicalStatus provisioningErrorCode oidcClientId oidcIssuer
   oidcConfiguration { clientType redirectUris postLogoutRedirectUris backChannelLogoutUrl webOrigins startUrl }`;
 
@@ -31,6 +47,7 @@ export type ApplicationData = {
   readonly version: number;
   readonly name: string;
   readonly isArchived: boolean;
+  readonly registrationPolicy: (typeof registrationPolicyValues)[RegistrationPolicy];
   readonly reviewStatus: 'IN_REVIEW' | 'APPROVED' | 'CHANGES_REQUIRED' | 'REJECTED';
   readonly reviewReason: string | null;
   readonly availability: 'ENABLED' | 'DISABLED';
@@ -82,6 +99,7 @@ function statusOf(application: ApplicationData): Structured {
       name: application.name,
       clientId: application.oidcClientId,
       issuer: application.oidcIssuer,
+      registrationPolicy: registrationPolicyOf(application),
       reviewStatus: application.reviewStatus,
       reviewReason: application.reviewReason,
       availability: application.availability,
@@ -184,21 +202,32 @@ export function registerApplicationTools(
 
   register('validate_oidc_configuration', {
     title: 'Validate an application for CEA',
-    description: 'Checks an application ID, name and OIDC configuration against the rules of the CEA integration contract locally and reports every problem at once, plus recommendations. Sends nothing to CEA.',
-    inputSchema: z.object({ applicationId: z.string().optional(), name: z.string().optional(), oidcConfiguration }),
+    description: 'Checks an application ID, name, OIDC configuration and registration policy against the rules of the CEA integration contract locally and reports every problem at once, plus recommendations. Sends nothing to CEA.',
+    inputSchema: z.object({
+      applicationId: z.string().optional(),
+      name: z.string().optional(),
+      oidcConfiguration,
+      registrationPolicy: registrationPolicyArgument.optional(),
+    }),
     annotations: { readOnlyHint: true, openWorldHint: false },
   }, async (input) => {
     const problems = validateApplicationInput(input, validationOptions);
-    return { valid: problems.length === 0, problems, recommendations: recommendationsFor(input.oidcConfiguration) };
+    return {
+      valid: problems.length === 0,
+      problems,
+      recommendations: recommendationsFor(input.oidcConfiguration),
+      registrationPolicy: input.registrationPolicy ?? 'open',
+    };
   });
 
   register('submit_application', {
     title: 'Submit an application to CEA',
-    description: `Submits a new application for review as the signed-in owner and records the CEA base URL and application ID in ${projectLinkFileName} in the project root (no secrets). The application is then In Review until a platform administrator decides manually.`,
+    description: `Submits a new application for review as the signed-in owner, with the chosen registration policy (open when omitted), and records the CEA base URL and application ID in ${projectLinkFileName} in the project root (no secrets). The application is then In Review until a platform administrator decides manually.`,
     inputSchema: z.object({
       applicationId: z.string().describe('3 to 40 lowercase letters, digits and single hyphens; starts with a letter; becomes part of the client ID app-<application ID>'),
       name: z.string(),
       oidcConfiguration,
+      registrationPolicy: registrationPolicyArgument.optional(),
       projectDirectory,
     }),
     annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -207,7 +236,12 @@ export function registerApplicationTools(
     requireValid(input);
     await api.request(
       'mutation Submit($input: SubmitApplicationInput!) { submitApplication(input: $input) { applicationId } }',
-      { input: { id: input.applicationId, name: input.name, oidcConfiguration: oidcInput(input.oidcConfiguration) } },
+      { input: {
+        id: input.applicationId,
+        name: input.name,
+        oidcConfiguration: oidcInput(input.oidcConfiguration),
+        registrationPolicy: policyInput(input.registrationPolicy ?? 'open'),
+      } },
     ).catch((error: unknown) => { throw submissionRefusal(error, settings.ceaBaseUrl); });
     const previous = await readProjectLink(directory).catch(() => undefined);
     const path = await writeProjectLink(directory, { ceaBaseUrl: settings.ceaBaseUrl, applicationId: input.applicationId });
@@ -224,7 +258,7 @@ export function registerApplicationTools(
 
   register('get_application_status', {
     title: 'Show the CEA application status',
-    description: `Reads the review status, review reason, availability, technical activation and OIDC configuration of the project's application (from ${projectLinkFileName}) or of the given application ID, with the next steps.`,
+    description: `Reads the registration policy, review status, review reason, availability, technical activation and OIDC configuration of the project's application (from ${projectLinkFileName}) or of the given application ID, with the next steps.`,
     inputSchema: z.object({ applicationId: applicationIdArgument, projectDirectory }),
     annotations: { readOnlyHint: true, openWorldHint: true },
   }, async (input) => statusOf(await readApplication(await linkedApplicationId(input.applicationId, input.projectDirectory))));
@@ -257,6 +291,21 @@ export function registerApplicationTools(
     await api.request(
       'mutation Update($input: UpdateOidcConfigurationInput!) { updateOidcConfiguration(input: $input) { applicationId } }',
       { input: { id, oidcConfiguration: oidcInput(input.oidcConfiguration), expectedVersion: current.version } },
+    );
+    return statusOf(await readApplication(id));
+  });
+
+  register('change_registration_policy', {
+    title: 'Change the registration policy of a CEA application',
+    description: 'Switches an application between open and invitationOnly. Needs no review; refused while the application is archived or rejected. Existing access records stay unchanged; once provisioning has started, CEA updates the sign-in configuration again.',
+    inputSchema: z.object({ applicationId: applicationIdArgument, registrationPolicy: registrationPolicyArgument, projectDirectory }),
+    annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  }, async (input) => {
+    const id = await linkedApplicationId(input.applicationId, input.projectDirectory);
+    const current = await readApplication(id);
+    await api.request(
+      'mutation Change($input: ChangeRegistrationPolicyInput!) { changeRegistrationPolicy(input: $input) { applicationId } }',
+      { input: { id, registrationPolicy: policyInput(input.registrationPolicy), expectedVersion: current.version } },
     );
     return statusOf(await readApplication(id));
   });

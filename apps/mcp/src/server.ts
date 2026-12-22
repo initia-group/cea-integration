@@ -6,6 +6,7 @@ import type { Settings } from './settings.js';
 import { registerKnowledge } from './knowledge.js';
 import { registerApplicationTools } from './application-tools.js';
 import { registerIntegrationTools } from './integration-tools.js';
+import { registerAccessTools } from './access-tools.js';
 import { serverVersion, implementedContractVersion } from './version.js';
 import { toolRegistration } from './tool-result.js';
 import { withProgress } from './progress.js';
@@ -64,6 +65,7 @@ export function createCeaMcpServer(settings: Settings, log: (message: string) =>
 
   registerApplicationTools({ api, settings, register });
   registerIntegrationTools({ api, settings, register });
+  registerAccessTools({ api, settings, register });
   registerKnowledge(server, settings);
   return server;
 }

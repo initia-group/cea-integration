@@ -77,9 +77,9 @@ In Claude Code the prompts appear as `/mcp__cea__register`,
 
 | Prompt | Purpose |
 | --- | --- |
-| `register` | Step 1: sign in if needed, choose application ID, name and OIDC configuration with CEA's recommendations, validate, submit; ends with the application In Review |
+| `register` | Step 1: sign in if needed, choose application ID, name, OIDC configuration and registration policy with CEA's recommendations (always asks for the policy, explains Open and Invitation only and recommends Invitation only for internal tools), validate, submit; ends with the application In Review |
 | `status` | Review status, review reason, availability and technical activation; edit and resubmit on Changes Required; explains that rejection is final |
-| `integrate` | Step 2, started by the developer after approval: checks the preconditions, places the client secret, guides the implementation (TypeScript: the relying-party library `@initia-group/cea-relying-party`, with the reference application as example; other languages: the language-neutral obligations), runs the conformance test until it passes and explains how to try a real sign-in |
+| `integrate` | Step 2, started by the developer after approval: checks the preconditions, places the client secret, guides the implementation (TypeScript: the relying-party library `@initia-group/cea-relying-party`, with the reference application as example; other languages: the language-neutral obligations), runs the conformance test until it passes and explains how to try a real sign-in; once the application is Active and Invitation only, offers to invite people and points out that the owner already has access without an invitation |
 | `verify` | Reruns only the conformance test and fixes its findings |
 
 | Tool | Result (`structuredContent`) |
@@ -87,15 +87,20 @@ In Claude Code the prompts appear as `/mcp__cea__register`,
 | `sign_in` | Opens the browser and waits up to 5 minutes, with progress notifications. `{ status: "signedIn", ceaBaseUrl, account: { accountId, email } }` |
 | `sign_out` | Deletes the credential and ends the CEA sign-in session. `{ status: "signedOut", ceaBaseUrl, wasSignedIn, identityProviderSessionEnded }` |
 | `get_account` | `{ status: "signedIn" \| "signedOut", ceaBaseUrl, account? }` |
-| `validate_oidc_configuration` | Local check of `applicationId?`, `name?` and `oidcConfiguration`. `{ valid, problems: [{ field, code, message, obligation? }], recommendations: [string] }` |
-| `submit_application` | `{ application, nextSteps, projectLink: { path, ceaBaseUrl, applicationId, replacedApplicationId? } }` |
+| `validate_oidc_configuration` | Local check of `applicationId?`, `name?`, `oidcConfiguration` and `registrationPolicy?`. `{ valid, problems: [{ field, code, message, obligation? }], recommendations: [string], registrationPolicy }` |
+| `submit_application` | Submits with `registrationPolicy` (`open` when omitted). `{ application, nextSteps, projectLink: { path, ceaBaseUrl, applicationId, replacedApplicationId? } }` |
 | `get_application_status` | `{ application, nextSteps }` |
 | `resubmit_application` | Edit and resubmit on Changes Required. `{ application, nextSteps }` |
 | `update_oidc_configuration` | `{ application, nextSteps }` |
+| `change_registration_policy` | Sets `registrationPolicy` (`open` or `invitationOnly`, required) without a review; refused while the application is archived (`ceaRejected` with `businessCode: "applicationArchived"`) or rejected (`applicationRejected`). Requesting the current policy changes nothing. `{ application, nextSteps }` |
+| `invite_to_application` | Invites a person by `email` (required) to an invitation-only application that is approved and enabled; at most 50 invitations per application and day. The answer is the same whether or not the address has a CEA account, already has access, is already invited or belongs to the owner. `{ status: "invitationSent", applicationId, email, nextSteps }` (`email` normalized by CEA) |
+| `list_application_access` | The access list of an invitation-only application: e-mail address and status of every person, the owner first, then accesses, then invitations not yet resolved to an account. `{ applicationId, people: [{ email, status }], nextSteps }` with `status` `owner`, `invited`, `invitationUndeliverable`, `active` or `blocked`; never a block reason, account ID or access history |
+| `withdraw_invitation` | Withdraws the invitation of `email` (required) while the person is invited and removes the access; the address can be invited again. Same answer whether or not the invitation created the account. `{ status: "invitationWithdrawn", applicationId, email }` (`email` normalized by CEA) |
 | `prepare_integration` | Step 2. Requires Approved, Enabled and technical activation Active, otherwise `preconditionsNotMet` with `missing` (`approved`, `enabled`, `active`, `notArchived`), the statuses and the review reason. Ensures Git ignores the environment file, generates the client secret and writes issuer, client ID and secret into the file. For a confidential client every generation needs `confirmRotation: true` (see Environment file below); without it the tool answers `rotationConfirmationRequired` and generates nothing. `{ application: { id, clientId, clientType, issuer }, environmentFile: { path, variables, secret: "generated" \| "rotated" \| "notApplicable" }, gitignore: { path, added }, nextSteps }` |
 | `run_conformance_test` | Runs the conformance test against the project's application; takes a few minutes, with progress notifications. `{ configurationFile: { path, status: "created" \| "updated" \| "existing" }, verdict, summary, report, nextSteps }`; `report` is the conformance test's JSON report |
 
-`application` holds `id`, `name`, `clientId`, `issuer`, `reviewStatus`
+`application` holds `id`, `name`, `clientId`, `issuer`, `registrationPolicy`
+(`open` or `invitationOnly`), `reviewStatus`
 (`IN_REVIEW`, `APPROVED`, `CHANGES_REQUIRED`, `REJECTED`), `reviewReason`,
 `availability` (`ENABLED`, `DISABLED`), `availabilityReason`,
 `technicalActivation` (`NOT_PROVISIONED`, `PROVISIONING`, `ACTIVE`,
@@ -150,8 +155,33 @@ processing agreement. Their `ceaRejected` error adds `managementUrl` and
 | `cea://obligations/confidential` | Checklist of every obligation |
 | `cea://obligations/public` | Checklist of the obligations of the public-client profile |
 
+The invitation tools work only on the owner's own invitation-only
+applications. On an Open application they answer `ceaRejected` with
+`businessCode: "applicationNotInvitationOnly"` and a next step to
+`change_registration_policy`; another account's application answers
+`applicationNotFound`. Further `ceaRejected` business codes:
+
+| `businessCode` | Tool | Meaning |
+| --- | --- | --- |
+| `applicationNotApproved` | `invite_to_application` | The application is not approved yet |
+| `applicationDisabled` | `invite_to_application` | The application is disabled |
+| `applicationArchived` | `invite_to_application` | The application is archived |
+| `invitationLimitReached` | `invite_to_application` | 50 invitations to the application today; try again tomorrow |
+| `invitationEmailInvalid` | `invite_to_application`, `withdraw_invitation` | The e-mail address is not valid |
+| `invitationNotFound` | `withdraw_invitation` | No invitation exists for the address |
+| `invitationNotPending` | `withdraw_invitation` | The person has already signed in; only blocking applies, in the management UI |
+
 The server offers no archive, restore or administrator operation; business
-approval stays manual in the CEA management UI.
+approval stays manual in the CEA management UI. Resending invitations,
+accepting or declining access requests, blocking and restoring access and the
+block reasons and access history stay in the management UI as well (decided
+2026-12-22).
+
+The registration policy decides who may sign in to the application (decided
+2026-12-22): with `open`, every person with a CEA account registers by
+confirming it; with `invitationOnly`, only people the owner invites get
+access, and others can request access, which the owner decides in the CEA
+management UI.
 
 ## Files
 

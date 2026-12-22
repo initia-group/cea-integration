@@ -56,7 +56,10 @@ function rejection(error: GraphQLError): CeaMcpError {
   });
 }
 
-/** Plain-language explanations of CEA's business codes for the operations of step 1; tools add next steps where the owner has to act. */
+/** Plain-language explanations of CEA's business codes for the operations of step 1 and the invitations; tools add next steps where the owner has to act. */
+/** The owner's daily invitation limit (spec invitation-only-registration, decision 8), as the tools describe it. */
+export const dailyInvitationLimitRule = 'at most 50 invitations per application and day';
+
 const explanations: Readonly<Record<string, string>> = {
   applicationIdInvalid: 'The application ID must be 3 to 40 lowercase letters, digits and single hyphens, start with a letter and not end with a hyphen.',
   applicationNameRequired: 'The application needs a name.',
@@ -73,7 +76,7 @@ const explanations: Readonly<Record<string, string>> = {
   oidcRedirectUrisInvalid: 'Redirect URIs must be absolute https URLs, or http://localhost or http://127.0.0.1 with any port, without fragment or wildcard; at least one is required.',
   oidcPostLogoutRedirectUrisInvalid: 'Post-logout redirect URIs must be absolute https URLs, or http://localhost or http://127.0.0.1 with any port, without fragment or wildcard.',
   oidcStartUrlInvalid: 'The start URL must be an absolute https URL, or http://localhost or http://127.0.0.1 with any port, without fragment or wildcard.',
-  oidcBackChannelLogoutUrlRequired: 'A confidential client needs a back-channel logout URL.',
+  oidcBackChannelLogoutUrlRequired: 'A confidential client needs a back-channel logout URL as soon as one redirect URI is not a loopback address (localhost, 127.0.0.1 or [::1]).',
   oidcBackChannelLogoutUrlInvalid: 'The back-channel logout URL must use https with a public DNS host name, without IP address, user information or fragment.',
   oidcBackChannelLogoutUrlForbidden: 'A public client cannot have a back-channel logout URL.',
   oidcWebOriginsForbidden: 'Only public clients may register web origins.',
@@ -83,6 +86,13 @@ const explanations: Readonly<Record<string, string>> = {
   activeAccountRequired: 'Your CEA account is inactive.',
   accountNotFound: 'CEA does not know your account. Sign in again.',
   applicationLimitReached: 'Application limit reached: your account already has the maximum number of applications. Archived and rejected applications do not count.',
+  applicationNotApproved: 'Invitations need an approved application; a platform administrator has not approved it yet.',
+  applicationDisabled: 'The application is disabled; invitations need an enabled application.',
+  applicationNotInvitationOnly: 'The application is open: every person with a CEA account registers by confirming it, so invitations and the access list are not available through the MCP server.',
+  invitationLimitReached: `Invitation limit reached: ${dailyInvitationLimitRule}. Try again tomorrow.`,
+  invitationEmailInvalid: 'The e-mail address is not valid.',
+  invitationNotFound: 'No invitation exists for this e-mail address.',
+  invitationNotPending: 'The person has already signed in, so the invitation can no longer be withdrawn; only blocking applies, in the CEA management UI.',
   dataProcessingAgreementRequired: 'Your account has not accepted the current data processing agreement (AVV) of CEA, which every submission requires. Only the owner can accept it, in the CEA management UI.',
 };
 

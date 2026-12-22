@@ -1,12 +1,10 @@
 import type { LogoutTarget } from './version-boundary.js';
+import { defaultEndedSessionRetentionMs } from './storage.js';
 import type { LocalSession, Lock, PendingSignIn, ReplayLedger, SessionStore } from './storage.js';
 
 // Development-only implementations: everything lives in this process's memory.
 // A restart ends every session and forgets every logout token, and several
 // processes do not share sessions, ledger or locks. Do not use them in production.
-
-/** How long an ended session ID is reported as `ended`. */
-export const defaultEndedSessionRetentionMs = 10 * 60 * 1_000;
 
 function forgetExpired<T>(entries: Map<string, T>, expiresAt: (entry: T) => number, now: number): void {
   for (const [key, entry] of entries) {

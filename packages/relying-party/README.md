@@ -73,6 +73,7 @@ Identifiers refer to the obligation index of the integration contract
 | `createSessionCoordinator(settings)` | Sign-in, authorization of requests, local sign-out and back-channel logout over the interfaces below | `CEA-SIGNIN-03`, `CEA-DENY-01`, `CEA-DENY-02`, `CEA-SESSION-01`, `CEA-REFRESH-01` to `-03`, `CEA-LOGOUT-05` to `-07` |
 | `SessionStore`, `ReplayLedger`, `Lock` | Replaceable storage, replay-protection and locking interfaces | see below |
 | `createDevelopmentMemorySessionStore`, `createDevelopmentMemoryReplayLedger`, `createDevelopmentMemoryLock` | In-memory implementations for **development only** | — |
+| `@initia-group/cea-relying-party/postgres` | PostgreSQL implementations of the three interfaces for production (see [Production](#production)) | see below |
 
 Behavior of the coordinator:
 
@@ -102,13 +103,77 @@ Behavior of the coordinator:
 
 The development implementations keep everything in one process's memory: a
 restart ends every session and forgets every logout token, and several
-instances share nothing. Replace them:
+instances share nothing. Replace them. With PostgreSQL, use the ready
+implementations of the library; for any other store, implement the
+interfaces to the requirements below.
+
+### PostgreSQL
+
+The export path `@initia-group/cea-relying-party/postgres` holds PostgreSQL
+implementations of all three interfaces. It works with the application's own
+[`pg`](https://www.npmjs.com/package/pg) pool. `pg` is an optional peer
+dependency: install it only when you use this export (`npm install pg`); the
+main export never loads it.
+
+```ts
+import pg from 'pg';
+import {
+  createPostgresLock, createPostgresReplayLedger, createPostgresSessionStore, purgeExpiredPostgresStorage,
+} from '@initia-group/cea-relying-party/postgres';
+
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const sessions = createSessionCoordinator({
+  provider,
+  redirectUri: 'https://app.example.com/auth/callback',
+  sessions: createPostgresSessionStore({
+    pool,
+    encryptionKeys: {
+      current: Buffer.from(process.env.SESSION_ENCRYPTION_KEY!, 'base64'), // 32 bytes from secret storage
+      // previous: [Buffer.from(process.env.SESSION_ENCRYPTION_KEY_PREVIOUS!, 'base64')], // during a rotation
+    },
+  }),
+  replayLedger: createPostgresReplayLedger({ pool }),
+  lock: createPostgresLock({ pool }),
+});
+// Whenever the application chooses, for example every 10 minutes on one instance:
+setInterval(() => void purgeExpiredPostgresStorage({ pool, now: Date.now() }), 10 * 60 * 1_000);
+```
+
+- **Tables.** `postgresStorageTablesSql` holds the table definitions
+  (`cea_relying_party_pending_sign_ins`, `cea_relying_party_sessions`,
+  `cea_relying_party_logout_tokens`). Add it to your own migrations; the
+  library never creates or changes tables. The tables follow the pool's
+  `search_path`.
+- **Encryption at rest.** Pending sign-ins (`state`, `nonce`, PKCE verifier)
+  and sessions (tokens and identity) are stored with AES-256-GCM, bound to
+  their row. `sub` and `sid` stay readable, because back-channel logout
+  addresses sessions by them. `current` encrypts everything written;
+  `previous` keys only decrypt. To rotate, make the new key current, pass the
+  old one as previous, and drop it once every session written with it has
+  been refreshed, ended or expired. An entry that no configured key decrypts
+  makes the call fail.
+- **Atomicity.** Every operation is one statement: `replaceSession` is a
+  compare-and-set on a random revision, `record` accepts a `jti` once, and a
+  pending sign-in is claimed once.
+- **Lock.** A PostgreSQL advisory lock, so it works across every process
+  that shares the database. It holds one pool connection only while the task
+  runs; a waiting caller holds none and tries again after a short interval
+  (`retryIntervalMs`, default 50 ms). If a process dies, PostgreSQL releases
+  its locks with the connection.
+- **Purge.** `purgeExpiredPostgresStorage({ pool, now })` removes expired
+  pending sign-ins, ended sessions whose `ended` reporting is over and logout
+  tokens past their `retainUntil`, and returns how many of each. The library
+  never purges on its own; calls from several instances are safe.
+
+### Other stores
 
 | Interface | Production requirement | Obligations |
 | --- | --- | --- |
 | `SessionStore` | Durable and shared by all instances; atomic per key; `replaceSession` as compare-and-set on the revision; `findSessions` by `sid` and by `sub`; tokens encrypted at rest and never sent to the browser | `CEA-SESSION-02`, `CEA-LOGOUT-03`, `CEA-SECRET-01` |
 | `ReplayLedger` | Durable and shared; `record` atomic per `jti`; tokens kept at least until their `retainUntil` (`exp` plus the clock tolerance) | `CEA-LOGOUT-05`, `CEA-LOGOUT-06`, `CEA-LOGOUT-07` |
 | `Lock` | A distributed lock per session ID across all instances | `CEA-REFRESH-01` |
+
+### Beyond storage
 
 Beyond these interfaces, an application replaces these demo shortcuts of the
 reference application before production:
@@ -145,7 +210,11 @@ repository run with `node --conditions=cea-source` and type-check with
 ```sh
 npm run build --workspace @initia-group/cea-relying-party   # dist/
 npm test -- --project=@initia-group/cea-relying-party
+npm run test:postgres -- --project=@initia-group/cea-relying-party:postgres   # needs npm run db:up
 ```
+
+One storage contract suite (`src/testing/storage-contract.ts`) runs against
+the development and the PostgreSQL implementations.
 
 ## License
 
