@@ -42,4 +42,15 @@ describe('package exports', () => {
     expect(manifest.peerDependenciesMeta).toEqual({ pg: { optional: true } });
     expect(manifest.dependencies.pg).toBeUndefined();
   });
+
+  it('offers the versioned migrations, the migrate function and the deprecated table text on the PostgreSQL export path', async () => {
+    const postgres = await import('./postgres/index.js');
+    expect(typeof postgres.migratePostgresStorage).toBe('function');
+    expect(postgres.postgresStorageMigrations.map(({ id }) => id)).toEqual(['0001-create-storage-tables']);
+    expect(Object.isFrozen(postgres.postgresStorageMigrations)).toBe(true);
+    expect(postgres.postgresStorageMigrations[0]!.sql).toBe(postgres.postgresStorageTablesSql);
+    expect(postgres.postgresStorageTablesSql).toContain('CREATE TABLE cea_relying_party_sessions');
+    const main: Record<string, unknown> = await import('./index.js');
+    expect(main.migratePostgresStorage).toBeUndefined();
+  });
 });

@@ -84,7 +84,9 @@ conformance test. Other MCP clients and the settings are described in the
 ### The reference application
 
 The [reference application](apps/example/README.md) shows a complete
-integration of a confidential client. From a clone of this repository:
+integration of a confidential client on the library's PostgreSQL storage,
+with its own PostgreSQL database in Docker. From a clone of this repository,
+with Docker running:
 
 ```sh
 npm ci
@@ -102,10 +104,13 @@ redirect URI `http://localhost:4100/`, then start it from `apps/example`:
 CEA_EXAMPLE_ISSUER=<issuer shown by CEA> \
 CEA_EXAMPLE_CLIENT_ID=app-<application ID> \
 CEA_EXAMPLE_CLIENT_SECRET=<client secret> \
-node --conditions=cea-source --import tsx src/server/main.ts
+npm run dev
 ```
 
-and open `http://localhost:4100`. The variables are listed under
+and open `http://localhost:4100`. `npm run dev` starts and migrates its
+database (`127.0.0.1:54331`) and, on the first start, writes a generated
+encryption key and cookie-signing secret into the untracked `.env` at the root
+of this repository. The variables are listed under
 [Configuration](apps/example/README.md#configuration) in its README. That
 README also describes CEA's internal development environment (`npm run dev`,
 `npm run dev:example`, Mailpit and the acceptance tests); those commands and
@@ -118,6 +123,7 @@ npm ci
 npm run build
 npm run typecheck
 npm test
+npm run test:postgres   # the reference application's conformance test; needs Docker
 ```
 
 The tests that need CEA's own identity provider or API run in CEA's private

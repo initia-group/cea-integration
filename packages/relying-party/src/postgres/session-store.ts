@@ -7,7 +7,7 @@ import type { PostgresPool } from './pool.js';
 import { postgresStorageTables } from './tables.js';
 
 export interface PostgresSessionStoreSettings {
-  /** The application's pool; the tables of `postgresStorageTablesSql` must exist. */
+  /** The application's pool; its database must be migrated (`migratePostgresStorage`). */
   readonly pool: PostgresPool;
   /** Encrypt the sign-in transactions and the session tokens at rest. */
   readonly encryptionKeys: PostgresStorageEncryptionKeys;

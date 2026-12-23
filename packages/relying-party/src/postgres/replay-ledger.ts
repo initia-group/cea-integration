@@ -4,7 +4,7 @@ import type { PostgresPool } from './pool.js';
 import { postgresStorageTables } from './tables.js';
 
 export interface PostgresReplayLedgerSettings {
-  /** The application's pool; the tables of `postgresStorageTablesSql` must exist. */
+  /** The application's pool; its database must be migrated (`migratePostgresStorage`). */
   readonly pool: PostgresPool;
 }
 

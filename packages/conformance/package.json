@@ -1,6 +1,6 @@
 {
   "name": "@initia-group/cea-conformance",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Conformance test for applications integrated with CEA: starts the application against a built-in test issuer and checks the obligations of the CEA integration contract.",
   "keywords": [
     "cea",
@@ -46,7 +46,8 @@
   "scripts": {
     "build": "node build.mjs",
     "prepack": "npm run build",
-    "test": "node ../../scripts/run-with-free-port.mjs vitest -- vitest run"
+    "test": "node ../../scripts/run-with-free-port.mjs vitest -- vitest run",
+    "test:postgres": "node ../../scripts/run-with-free-port.mjs vitest -- vitest run --config vitest.postgres.config.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

@@ -118,10 +118,13 @@ main export never loads it.
 ```ts
 import pg from 'pg';
 import {
-  createPostgresLock, createPostgresReplayLedger, createPostgresSessionStore, purgeExpiredPostgresStorage,
+  createPostgresLock, createPostgresReplayLedger, createPostgresSessionStore, migratePostgresStorage,
+  purgeExpiredPostgresStorage,
 } from '@initia-group/cea-relying-party/postgres';
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+// In the application's migrate step, before the new version starts:
+await migratePostgresStorage({ pool });
 const sessions = createSessionCoordinator({
   provider,
   redirectUri: 'https://app.example.com/auth/callback',
@@ -139,11 +142,29 @@ const sessions = createSessionCoordinator({
 setInterval(() => void purgeExpiredPostgresStorage({ pool, now: Date.now() }), 10 * 60 * 1_000);
 ```
 
-- **Tables.** `postgresStorageTablesSql` holds the table definitions
-  (`cea_relying_party_pending_sign_ins`, `cea_relying_party_sessions`,
-  `cea_relying_party_logout_tokens`). Add it to your own migrations; the
-  library never creates or changes tables. The tables follow the pool's
-  `search_path`.
+- **Migrations.** The tables (`cea_relying_party_pending_sign_ins`,
+  `cea_relying_party_sessions`, `cea_relying_party_logout_tokens`) come with
+  versioned, forward-only migrations. `migratePostgresStorage({ pool })`
+  applies the missing ones and returns their IDs (`applied`); the library
+  changes the database only in this call. Run it as a separate migrate step
+  of your deployment, before the new version starts; after raising the
+  package version, the same step brings the tables up to date. An advisory
+  lock makes calls from several instances at the same time safe, and each
+  migration runs in its own transaction. The applied migrations are recorded
+  with the SHA-256 of their SQL in the table `cea_relying_party_migrations`;
+  if an applied migration differs from the one of the installed package, the
+  call fails and changes nothing. All tables follow the pool's `search_path`.
+- **Own migration tool.** `postgresStorageMigrations` lists the migrations
+  in order, each with a stable `id` and its `sql`; add them to your tool
+  instead of calling `migratePostgresStorage`. Never edit an applied one.
+- **Upgrade from 0.3.0.** If you created the tables from
+  `postgresStorageTablesSql`, call `migratePostgresStorage` as above: when it
+  finds the three tables but no `cea_relying_party_migrations`, it records the
+  first migration (`0001-create-storage-tables`, the tables of 0.3.0) as
+  applied and continues with the rest. With your own migration tool, mark
+  that migration as applied there instead. `postgresStorageTablesSql` still
+  holds the tables of 0.3.0 but is deprecated and goes away in the next major
+  version.
 - **Encryption at rest.** Pending sign-ins (`state`, `nonce`, PKCE verifier)
   and sessions (tokens and identity) are stored with AES-256-GCM, bound to
   their row. `sub` and `sid` stay readable, because back-channel logout
@@ -184,9 +205,11 @@ reference application before production:
 - **Pending sign-ins:** keyed by their `state`, each bound to the browser,
   accepted once and expiring, instead of one pending sign-in per browser
   (`CEA-SIGNIN-03`).
-- **Secrets:** tokens encrypted at rest and never sent to the browser; the
-  client secret in the deployment's secret storage, replaced in every
-  environment after rotation (`CEA-SECRET-01`, `CEA-SECRET-02`).
+- **Secrets:** tokens never sent to the browser and, with another store
+  than PostgreSQL, encrypted at rest; the client secret and the PostgreSQL
+  encryption key in the deployment's secret storage, the client secret
+  replaced in every environment after rotation (`CEA-SECRET-01`,
+  `CEA-SECRET-02`).
 - **Frontend:** a static production build served without inline styles or
   scripts, so that the content security policy can drop `'unsafe-inline'`.
 - **Errors:** a final error handler that logs the error on the server and

@@ -6,9 +6,13 @@ export const postgresStorageTables = Object.freeze({
 });
 
 /**
- * The tables of the PostgreSQL storage, for the application's own migrations.
- * The library never creates or changes tables. Times are Unix milliseconds;
- * `transaction` and `session` hold AES-256-GCM ciphertext.
+ * The tables of the PostgreSQL storage as of 0.3.0, as one SQL text. Times
+ * are Unix milliseconds; `transaction` and `session` hold AES-256-GCM
+ * ciphertext.
+ *
+ * @deprecated Use `migratePostgresStorage`, or add `postgresStorageMigrations`
+ * to your own migration tool; later schema changes reach only the migrations.
+ * This export is removed in the next major version.
  */
 export const postgresStorageTablesSql = `
 CREATE TABLE ${postgresStorageTables.pendingSignIns} (

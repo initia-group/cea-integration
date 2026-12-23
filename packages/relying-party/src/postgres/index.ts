@@ -3,6 +3,10 @@
 // `pg` pool (an optional peer dependency); nothing here imports `pg`, and the
 // main export does not import this module.
 export { postgresStorageTables, postgresStorageTablesSql } from './tables.js';
+export { migratePostgresStorage, postgresStorageMigrations } from './migrations.js';
+export type {
+  PostgresStorageMigration, PostgresStorageMigrationResult, PostgresStorageMigrationSettings,
+} from './migrations.js';
 export type { PostgresClient, PostgresPool, PostgresQueryResult } from './pool.js';
 export type { PostgresStorageEncryptionKeys } from './encryption.js';
 export { createPostgresSessionStore } from './session-store.js';

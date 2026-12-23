@@ -5,8 +5,8 @@ name: npm publish
 # there; that tag starts this workflow. Only tags v* trigger it, and the environment npm-publish
 # accepts deployments from tags v* only.
 #
-# build installs, checks that the tag names the release version, builds, type-checks, tests and packs
-# the packages without any credential. publish holds the only credential, id-token: write for trusted
+# build installs, checks that the tag names the release version, builds, type-checks, tests (the
+# conformance tests of the applications with Docker) and packs the packages without any credential. publish holds the only credential, id-token: write for trusted
 # publishing (OIDC) and provenance; no npm token exists (deleted 2026-12-20). It therefore installs no
 # dependencies of this repository: the only code it installs is the pinned npm CLI from the registry,
 # with --ignore-scripts, because trusted publishing needs a newer npm than Node.js ships. It publishes
@@ -46,6 +46,11 @@ jobs:
       - run: npm run build
       - run: npm run typecheck
       - run: npm test
+      # The conformance tests of the applications start each application with its development command,
+      # which starts and migrates the application's own Compose database: Docker Engine and Compose
+      # ship with the hosted runner ubuntu-24.04.
+      - name: Run the conformance tests of the applications on their Compose databases (Docker)
+        run: npm run test:postgres
       - name: Pack the tested packages without running their scripts again
         run: node scripts/npm-packages.mjs pack "$RUNNER_TEMP/npm-packages"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

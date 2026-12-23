@@ -3,8 +3,10 @@ import { configDefaults, defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
-    // The test-issuer drift guard needs the local identity provider: `npm run test:keycloak`.
-    exclude: [...configDefaults.exclude, '**/*.keycloak.test.ts'],
+    // The test-issuer drift guard needs the local identity provider: `npm run test:keycloak`. The
+    // applications' conformance tests start their Compose databases (Docker): `npm run test:postgres`
+    // (vitest.postgres.config.ts), so that this default run needs no Docker.
+    exclude: [...configDefaults.exclude, '**/*.keycloak.test.ts', '**/*.postgres.test.ts'],
     // Each run starts a real application process and waits for token expiry.
     testTimeout: 60_000,
     // The conformance tests mostly wait for tokens to expire. Each starts its own fixture process on its own

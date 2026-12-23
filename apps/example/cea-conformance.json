@@ -1,6 +1,6 @@
 {
   "clientType": "confidential",
-  "startCommand": "CEA_EXAMPLE_SIGN_IN_LIFETIME_SECONDS=10 node --conditions=cea-source --import tsx src/server/main.ts",
+  "startCommand": "CEA_EXAMPLE_SIGN_IN_LIFETIME_SECONDS=10 npm run --silent dev",
   "baseUrl": "http://localhost:4100",
   "paths": {
     "readiness": "/_example/ready",

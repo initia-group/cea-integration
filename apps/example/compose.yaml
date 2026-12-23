@@ -1,0 +1,28 @@
+# Local database of the reference application only; not used for any deployed environment.
+# `npm run dev` in this directory (or `npm run dev:example` in the CEA repository) starts it and
+# waits until it is healthy. Its own project name and volume never touch another Compose project;
+# CEA_EXAMPLE_COMPOSE_PROJECT and CEA_EXAMPLE_POSTGRES_PORT only isolate automated tests.
+name: cea-example
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      # Local, non-secret development credentials.
+      POSTGRES_USER: cea_example
+      POSTGRES_PASSWORD: cea_example
+      POSTGRES_DB: cea_example
+    ports:
+      # Loopback only, on a port of its own: CEA's local PostgreSQL uses 54329, the starter 54330.
+      - "127.0.0.1:${CEA_EXAMPLE_POSTGRES_PORT:-54331}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # The image's temporary initialization server accepts sockets only; wait for the TCP server.
+      test: ["CMD-SHELL", "pg_isready --host=127.0.0.1 --username=cea_example --dbname=cea_example"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres-data:

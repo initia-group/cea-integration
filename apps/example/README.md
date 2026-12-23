@@ -16,12 +16,13 @@ single-flight refresh, back-channel logout and the version-boundary rule) comes
 from the TypeScript library
 [`@initia-group/cea-relying-party`](../../packages/relying-party/README.md).
 This application adds only the HTTP framework (Express), cookies, security
-headers and views, and wires the library's development-only in-memory session
-store, replay ledger and lock. Inside this repository it runs the library from
-its TypeScript source through the export condition `cea-source`
-(`node --conditions=cea-source --import tsx src/server/main.ts`, also used by
-`npm run dev:example` and [`cea-conformance.json`](cea-conformance.json)), so no
-build of the library is needed.
+headers and views, and wires the library's PostgreSQL session store, replay
+ledger and lock on its own Compose database ([storage](#storage)). Inside this
+repository it runs the library from its TypeScript source through the export
+condition `cea-source` (`node --conditions=cea-source --import tsx`, used by
+its [commands](#commands), `npm run dev:example` and
+[`cea-conformance.json`](cea-conformance.json)), so no build of the library is
+needed.
 
 ## What it implements
 
@@ -29,7 +30,7 @@ build of the library is needed.
 | --- | --- |
 | Sign-in | Confidential client, authorization code with PKCE (S256), `client_secret_basic`; `state` and `nonce` per sign-in, bound to the browser by a signed, HttpOnly login cookie and accepted once within 10 minutes |
 | Callback | Rejects unknown, reused or expired `state` before contacting Keycloak; verifies ID-token signature (RS256), issuer, audience, expiry and nonce; verifies the access token's signature, issuer, audience, authorized party, type, expiry and subject. Expiry and issue times allow the configured [clock tolerance](#clock-tolerance). `access_denied` (declined registration or CEA denial) creates no session |
-| Session | Tokens and the client secret stay on the backend (in memory). The browser receives only the opaque, signed `__Host-cea_example_session` cookie: HttpOnly, Secure, SameSite=Lax, Path=/ |
+| Session | Tokens and the client secret stay on the backend; tokens and pending sign-ins are stored encrypted (AES-256-GCM) in PostgreSQL. The browser receives only the opaque, signed `__Host-cea_example_session` cookie: HttpOnly, Secure, SameSite=Lax, Path=/ |
 | Protected resource | `GET /api/identity` checks the session and revalidates the access token on every request: `401 sessionRequired` without a session, `401 sessionExpired` when expired credentials cannot be refreshed or validation fails (the session ends and its cookie is cleared), `503 providerUnavailable` when the signing keys cannot be loaded |
 | Refresh | At access-token expiry, exchange the backend refresh token with Keycloak, verify the returned ID/access tokens (including the original subject and central session), and retain the replacement refresh token. Concurrent requests share one authorization/refresh per local session; other sessions remain independent |
 | Sign-out | `POST /auth/logout` ends the local session and clears cookies before client-directed RP-initiated provider logout; the browser confirms in Keycloak without receiving an ID token in the URL. If the provider is unavailable, the local session still stays ended |
@@ -54,18 +55,21 @@ that addressed session ends. No boundaries means ordinary logout ends every
 addressed session. This preserves a new session created after restoration even
 if the central `sid` is reused. Repeated token IDs are acknowledged without
 applying their effects again until token expiry; failed delivery can be retried.
-Verified logout guards stay in memory until token expiry, so a callback or
-refresh started before delivery cannot resurrect an addressed old-version
-session. Newer restored sessions remain allowed. Local Sign out also cancels this
+Verified logout tokens stay in the PostgreSQL replay ledger until token
+expiry, so a callback or refresh started before delivery cannot resurrect an
+addressed old-version session, also on another instance or after a restart. Newer restored sessions remain allowed. Local Sign out also cancels this
 browser's pending or already-exchanging login transaction before clearing its
 cookies; this protection does not depend on provider logout delivery.
 
-This in-memory demonstration (the library's `createDevelopmentMemory*`
-implementations) keeps no durable sessions or replay ledger. A
-restart ends all sessions and forgets delivery IDs. A production consumer must
-provide its own session persistence and delivery/idempotency guarantees and
-retain these validation/version guards. No broader revocation guarantee is
-introduced for already issued access tokens. A browser page rechecks its
+Sessions, the replay ledger of delivery IDs and the refresh lock live in
+PostgreSQL (the library's `@initia-group/cea-relying-party/postgres`
+implementations): they survive a restart and are shared by every instance on
+the same database, and the refresh lock serializes refreshes across them.
+With the stable cookie-signing secret, a signed-in user stays signed in when
+the application restarts. The
+HTTP tests keep the library's development in-memory storage, because they test
+behavior, not storage. No broader revocation guarantee is introduced for
+already issued access tokens. A browser page rechecks its
 identity on navigation; an idle rendered page is not pushed a logout message.
 
 Native central logout and password-reset/change logout use the same guarded
@@ -103,6 +107,48 @@ the CEA extension's invalidation delivery alike, with the JOSE header
 backend rejects a logout token with any other `typ` and still accepts one
 without `typ`.
 
+## Storage
+
+The reference application always uses the library's PostgreSQL storage, as
+the [library README](../../packages/relying-party/README.md#postgresql)
+describes it, with its own `pg` pool:
+
+- **Database.** [`compose.yaml`](compose.yaml) runs PostgreSQL 18 on
+  `127.0.0.1:54331` only, in the Compose project `cea-example` with its own
+  volume, so that it collides neither with CEA's local PostgreSQL (54329) nor
+  with the starter (54330). `CEA_EXAMPLE_DATABASE_URL` defaults to this
+  database; set it to use another PostgreSQL database instead, and the
+  development command then starts no Compose database. The development
+  command never stops another process on the database port: if anything other
+  than this project's container holds it, it fails with guidance; choose
+  another port with `CEA_EXAMPLE_POSTGRES_PORT`. The server's own port
+  (`CEA_EXAMPLE_PORT`) is freed before `npm run dev` and `npm start` bind it,
+  as in CEA's development commands.
+- **Migrations.** `npm run migrate` applies the library's missing migrations
+  (`migratePostgresStorage`) and reports their IDs. The development command
+  runs it before the server; the start command never migrates, as in
+  production, where the migrate step runs before the new version starts.
+- **Encryption key.** `CEA_EXAMPLE_SESSION_ENCRYPTION_KEY` (32 bytes, base64)
+  encrypts tokens and pending sign-ins at rest. When it is not set, the
+  development command generates a random key once, writes it into the
+  untracked `.env` at the root of the repository and reports that it did;
+  keep it, because stored sessions stay readable only with it. In production
+  the key comes from the deployment's secret storage, never from a generated
+  file. To rotate it, make the new key `CEA_EXAMPLE_SESSION_ENCRYPTION_KEY`,
+  list the old one in `CEA_EXAMPLE_SESSION_ENCRYPTION_KEY_PREVIOUS` (it then
+  only decrypts) and remove it once every session written with it has been
+  refreshed, ended or expired.
+- **Cookie-signing secret.** `CEA_EXAMPLE_COOKIE_SECRET` (32 bytes, base64)
+  signs the session and login cookies, so that a cookie stays valid as long as
+  its stored session, across restarts and on every instance. Like the
+  encryption key, the development command generates it once into the root
+  `.env` when it is not set and reports that it did; in production it comes
+  from the deployment's secret storage and is the same for all instances.
+  Changing it signs every user out.
+- **Purge.** The running application removes expired pending sign-ins, ended
+  sessions and logout tokens past their retention every 10 minutes
+  (`purgeExpiredPostgresStorage`).
+
 ## Configuration
 
 Register the application through CEA; nothing is installed in Keycloak by hand.
@@ -137,6 +183,11 @@ Register the application through CEA; nothing is installed in Keycloak by hand.
    | `CEA_EXAMPLE_PUBLIC_ORIGIN` | optional; the origin the browser uses, for example behind a TLS-terminating proxy. Defaults to `http://localhost:<CEA_EXAMPLE_PORT>` |
    | `CEA_EXAMPLE_CLOCK_TOLERANCE_SECONDS` | optional; see [clock tolerance](#clock-tolerance). Defaults to `30` |
    | `CEA_EXAMPLE_SIGN_IN_LIFETIME_SECONDS` | optional; how long a started sign-in can complete (1 to 3600). Defaults to `600`; the conformance configuration sets `10`, so that the conformance test can observe an expired sign-in |
+   | `CEA_EXAMPLE_SESSION_ENCRYPTION_KEY` | 32 bytes, base64; the development command generates it once into the root `.env` (see [storage](#storage)) |
+   | `CEA_EXAMPLE_SESSION_ENCRYPTION_KEY_PREVIOUS` | optional; previous keys during a rotation, base64, separated by commas |
+   | `CEA_EXAMPLE_COOKIE_SECRET` | 32 bytes, base64; signs the cookies. The development command generates it once into the root `.env` (see [storage](#storage)) |
+   | `CEA_EXAMPLE_DATABASE_URL` | optional; the PostgreSQL database. Defaults to the Compose database `postgresql://cea_example:cea_example@127.0.0.1:54331/cea_example` |
+   | `CEA_EXAMPLE_POSTGRES_PORT` | optional; the port of the Compose database, also in the default database URL. Defaults to `54331`; the acceptance tests isolate it with `CEA_EXAMPLE_COMPOSE_PROJECT` |
 
    The issuer and the public origin must use `https`, or `http` on a loopback
    host. The public origin is a bare origin without path; the redirect URI is
@@ -149,44 +200,60 @@ Register the application through CEA; nothing is installed in Keycloak by hand.
 
 ## Production checklist
 
-The reference application stays local-only. It takes shortcuts that keep the
+The reference application stays local-only. Sessions, the replay ledger, the
+refresh lock and the encryption of tokens at rest already come from the
+library's PostgreSQL storage ([storage](#storage)); run the migrate command as
+a separate step of the deployment. The remaining shortcuts keep the
 demonstration small; an application built from it replaces each of them before
 production. The identifiers refer to the
 [integration contract](../../docs/integration-contract.md#obligation-index).
 
 | Demo shortcut | Production replacement | Obligations |
 | --- | --- | --- |
-| Sessions live in process memory (`createDevelopmentMemorySessionStore`); a restart ends them and a second instance does not see them | A durable `SessionStore` implementation shared by all instances that keeps `sub`, `sid` and the three `cea_<kind>_version` claims with each session, so that a logout token reaching any instance ends the addressed sessions everywhere | `CEA-SESSION-02`, `CEA-LOGOUT-03`, `CEA-LOGOUT-04` |
-| The replay ledger and the logout guards against running sign-ins and refreshes live in process memory (`createDevelopmentMemoryReplayLedger`); a restart forgets them | A durable `ReplayLedger` implementation, shared by all instances, of validated logout tokens kept at least until their `retainUntil` (`exp` plus the clock tolerance); acknowledge a delivery only after its effect is stored, and apply stored tokens to every session that a sign-in or refresh stores afterwards | `CEA-LOGOUT-05`, `CEA-LOGOUT-06`, `CEA-LOGOUT-07` |
-| The cookie-signing secret is random per process; a restart invalidates every cookie and instances cannot share one | A stable signing key from secret storage, shared by all instances and rotatable with an overlap period. General web practice; no contract obligation | — |
-| The refresh lock is per process (`createDevelopmentMemoryLock`); two instances could present the same refresh token | A distributed `Lock` implementation that serializes refreshes per session across all instances, with the store's compare-and-set `replaceSession`; the library then stores the rotated refresh token and ends the session on any failure | `CEA-REFRESH-01`, `CEA-REFRESH-02`, `CEA-REFRESH-03` |
+| The development command generates the cookie-signing secret `CEA_EXAMPLE_COOKIE_SECRET` into `.env` | Provide it from the deployment's secret storage, the same for all instances. General web practice; no contract obligation | — |
 | One pending sign-in per browser; a second tab cancels the first | Pending sign-ins keyed by their `state`, each bound to the browser, accepted once and expiring | `CEA-SIGNIN-03` |
-| Tokens are stored unencrypted in process memory; the client secret comes from the shell or `.env` | Encrypt tokens at rest in the session store and never send them to the browser; keep the client secret in the deployment's secret storage and replace it in every environment after rotation | `CEA-SECRET-01`, `CEA-SECRET-02` |
+| The client secret comes from the shell or `.env`; the development command generates the encryption key into `.env` | Keep the client secret and the encryption key in the deployment's secret storage; replace the client secret in every environment after rotation and rotate the encryption key with a previous key ([storage](#storage)) | `CEA-SECRET-02` |
 | Vite's development server serves the frontend, which needs inline styles in the content security policy | A static production build served without inline styles or scripts, so the policy can drop `'unsafe-inline'`. General web practice; no contract obligation | — |
 | A final error handler logs each error on the server and answers with the status only (400 without body for a malformed back-channel logout, otherwise `{ "error": "badRequest" }` or `{ "error": "internalError" }`); the process runs without `NODE_ENV` | Keep a final error handler that never sends stack traces or server paths, and run with `NODE_ENV=production` so that Express and its middleware omit error details too. General web practice; no contract obligation | — |
 | Plain `http` on loopback for issuer, redirect URIs and the development back-channel loopback allowance; the server listens on `127.0.0.1` without TLS | The `https` issuer shown by CEA, `https` redirect and post-logout redirect URIs, a publicly reachable `https` back-channel logout URL with a DNS host that answers within 2 seconds, TLS in front of the server with an `https` `CEA_EXAMPLE_PUBLIC_ORIGIN` (which enables HSTS) | `CEA-DISC-01`, `CEA-CFG-02`, `CEA-CFG-03`, `CEA-LOGOUT-01` |
 
 ## Commands
 
+In `apps/example` (all three load the root `.env` when it exists):
+
 | Command | Behavior |
 | --- | --- |
-| `npm run dev:example` | Starts the reference application in the foreground on `http://localhost:4100` (or the configured port and origin) against the running environment. Missing configuration, an issuer that differs from its discovery document or an unreachable issuer fails with guidance. `npm run dev` never starts it |
+| `npm run dev` | The development command: generates the encryption key and the cookie-signing secret once when they are not set, starts the Compose database and waits until it is healthy (not when `CEA_EXAMPLE_DATABASE_URL` is set), runs the migrate step and starts the server |
+| `npm start` | Starts only the server, as in production: no database, no migration |
+| `npm run migrate` | Applies the library's missing migrations to the database and reports them |
+
+`npm run dev` and `npm run migrate` leave the Compose database running; stop it
+with `docker compose down` in `apps/example` (its volume is kept).
+
+In the CEA repository root:
+
+| Command | Behavior |
+| --- | --- |
+| `npm run dev:example` | Runs the development command in the foreground on `http://localhost:4100` (or the configured port and origin) against the running environment, including the reference application's own Compose database and migrations. Missing configuration, an issuer that differs from its discovery document or an unreachable issuer fails with guidance. `npm run dev` never starts it |
 | `npm run dev:status` | Also reports the reference application: `not started (optional …)`, `starting`, `ready`, `degraded` (its supervisor runs but the server does not answer), `stopping`, `unreachable` (its supervisor cannot be contacted) or `ready (not started by npm run dev:example)` for a foreign listener on port 4100. Its absence never makes the environment unready |
 | `npm run dev:down` | Stops a running reference application first, then the environment |
 | Ctrl+C | Stops only the reference application |
 
 ## Tests
 
-- `npm test -- --project=@cea/example`: backend HTTP tests against a local
-  OIDC issuer with real RS256 signatures (invalid state, replay, expiry,
+- `npm test -- --project=@cea/example`: backend HTTP tests, on the library's
+  development in-memory storage, against a local OIDC issuer with real RS256 signatures (invalid state, replay, expiry,
   clock skew inside and outside the tolerance, foreign signature, issuer,
   audience, nonce, subject, CSRF, cookie attributes, security headers,
   malformed requests without stack traces, logout token type, logout selection, all three invalidation boundaries, missing
   versions, repeated deliveries and refresh/logout concurrency) and page-state tests.
-- `npm test -- --project=@initia-group/cea-conformance`: among others, runs
-  the [conformance test](../../packages/conformance/src) against this
+- `npm run test:postgres -- --project=@initia-group/cea-conformance:postgres`
+  (part of `npm run test:postgres`; Docker required): runs the
+  [conformance test](../../packages/conformance/src) against this
   application, started from [`cea-conformance.json`](cea-conformance.json)
-  on a free port against the built-in test issuer; every check must pass.
+  with its development command, so on its Compose database, on a free port
+  against the built-in test issuer; every check must pass. `npm test` does
+  not run it and needs no Docker.
   The configuration maps the test issuer and client to `CEA_EXAMPLE_ISSUER`,
   `CEA_EXAMPLE_CLIENT_ID` and `CEA_EXAMPLE_CLIENT_SECRET`.
 - `npm run test:dev:example`: isolated live acceptance with real Keycloak,

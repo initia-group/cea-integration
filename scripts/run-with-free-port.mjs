@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { freePorts, validatePort } from './free-ports.mjs';
 
-const defaults = { api: 3000, ui: 5173, storybook: 6006, architecture: 4174, vitest: 51204 };
+const defaults = { api: 3000, ui: 5173, storybook: 6006, architecture: 4174, vitest: 51204, example: 4100 };
 
 function option(args, names, optionalValue = false) {
   let value;
@@ -22,10 +22,12 @@ function option(args, names, optionalValue = false) {
   return value;
 }
 
-export function startupPorts(target, args) {
+export function startupPorts(target, args, env = process.env) {
   if (!Object.hasOwn(defaults, target)) throw new Error(`Unknown server target: ${target}`);
   // The API entry point has a fixed port and does not accept a port CLI option.
   if (target === 'api') return [defaults.api];
+  // The reference application (apps/example) takes its port from CEA_EXAMPLE_PORT, as its configuration does.
+  if (target === 'example') return [validatePort(env.CEA_EXAMPLE_PORT?.trim() || defaults.example)];
   if (target === 'vitest') {
     const apiPort = option(args, ['--api.port']);
     const api = option(args, ['--api'], true);

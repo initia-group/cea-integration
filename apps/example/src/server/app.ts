@@ -34,7 +34,7 @@ interface ExampleAppOptions {
    * routes, cookies and views.
    */
   readonly sessions: SessionCoordinator;
-  /** Signs cookie values; a random per-process secret unless a test fixes it. */
+  /** Signs cookie values: the stable secret of CEA_EXAMPLE_COOKIE_SECRET; random per process when omitted (tests). */
   readonly cookieSecret?: Buffer;
   /** Serves the frontend after the backend routes and before the final error handler. */
   readonly frontend?: RequestHandler;
